@@ -1,0 +1,14 @@
+C4Container
+    title Biblioteca - Nivel 2: contenedores
+
+    Person(socio, "Socio", "Consulta el catálogo y usa las funciones de su cuenta")
+    Person(bibliotecario, "Bibliotecario", "Gestiona el catálogo y la circulación")
+
+    Container_Boundary(biblioteca, "Sistema de gestión bibliotecaria") {
+        Container(app, "Aplicación web y API", "Python y FastAPI", "Sirve el login y aplica permisos y reglas de negocio")
+        ContainerDb(db, "Base de datos de biblioteca", "PostgreSQL administrado", "Guarda cuentas, catálogo, préstamos y favoritos")
+    }
+
+    Rel(socio, app, "Consulta catálogo, historial y sugerencias", "HTTPS")
+    Rel(bibliotecario, app, "Gestiona el inventario, los socios y los préstamos", "HTTPS")
+    Rel(app, db, "Consulta y actualiza los datos", "SQL sobre TLS")
