@@ -1,16 +1,40 @@
 [project]
 name = "tp-final"
 version = "0.1.0"
-description = "Add your description here"
+description = "Aplicación FastAPI para la gestión de una biblioteca"
 readme = "README.md"
 authors = [
     { name = "Mariano Francisco", email = "licmfrancisco@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "argon2-cffi>=25.1.0",
+    "email-validator>=2.3.0",
+    "fastapi>=0.121.0",
+    "psycopg[binary]>=3.2.0",
+    "pydantic-settings>=2.12.0",
+    "pyjwt>=2.10.0",
+    "sqlalchemy>=2.0.44",
+    "uvicorn>=0.38.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0",
+    "pytest>=9.0.0",
+    "pytest-cov>=7.0.0",
+    "ruff>=0.14.0",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
 
 [project.scripts]
-tp-final = "tp_final:main"
+tp-final = "tp_final.main:main"
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Biblioteca</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script type="module" src="/static/login.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">TP-final</p>
+        <h1>Biblioteca</h1>
+        <p>Ingresá para consultar el catálogo.</p>
+      </header>
+
+      <section id="access-panel" class="grid" aria-label="Acceso">
+        <form id="login-form">
+          <h2>Iniciar sesión</h2>
+          <label>Correo
+            <input name="email" type="email" maxlength="254" required
+                   autocomplete="email">
+          </label>
+          <label>Contraseña
+            <input name="password" type="password" minlength="15"
+                   maxlength="128" required autocomplete="current-password">
+          </label>
+          <button type="submit">Ingresar</button>
+        </form>
+
+        <form id="register-form">
+          <h2>Crear cuenta</h2>
+          <label>Correo
+            <input name="email" type="email" maxlength="254" required
+                   autocomplete="email">
+          </label>
+          <label>Contraseña
+            <input name="password" type="password" minlength="15"
+                   maxlength="128" required autocomplete="new-password">
+          </label>
+          <small>Usá entre 15 y 128 caracteres.</small>
+          <button type="submit">Registrarme</button>
+        </form>
+      </section>
+
+      <p id="message" role="status" aria-live="polite"></p>
+
+      <section id="catalog-panel" hidden>
+        <div class="catalog-heading">
+          <div>
+            <p class="eyebrow">Sesión activa</p>
+            <h2>Catálogo</h2>
+          </div>
+          <button id="logout" type="button" class="secondary">Salir</button>
+        </div>
+        <div id="catalog" class="catalog-grid"></div>
+      </section>
+    </main>
+  </body>
+</html>
