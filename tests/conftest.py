@@ -39,6 +39,7 @@ def clean_database(admin_engine: Engine) -> Iterator[None]:
     tables = ", ".join(
         f"biblioteca.{table}"
         for table in (
+            "socio_autor_favorito",
             "prestamo",
             "libro_autor",
             "users",

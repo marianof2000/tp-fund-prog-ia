@@ -41,6 +41,14 @@ class AuthorsNotFoundError(ApplicationError):
         super().__init__(f"Autores inexistentes: {author_ids}")
 
 
+class AuthorNotFoundError(ApplicationError):
+    """El autor indicado no existe."""
+
+
+class DuplicateFavoriteError(ApplicationError):
+    """El autor ya está entre los favoritos del socio."""
+
+
 class DuplicateISBNError(ApplicationError):
     """El ISBN canónico ya pertenece a otro libro, activo o inactivo."""
 

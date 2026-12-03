@@ -110,6 +110,19 @@ class LibroAutor(Base):
     orden_autoria: Mapped[int] = mapped_column(SmallInteger)
 
 
+class SocioAutorFavorito(Base):
+    __tablename__ = "socio_autor_favorito"
+    __table_args__ = {"schema": "biblioteca"}
+
+    id_socio: Mapped[int] = mapped_column(
+        ForeignKey("biblioteca.socio.id_persona"), primary_key=True
+    )
+    id_autor: Mapped[int] = mapped_column(
+        ForeignKey("biblioteca.autor.id_autor"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Ejemplar(Base):
     __tablename__ = "ejemplar"
     __table_args__ = {"schema": "biblioteca"}

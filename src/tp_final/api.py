@@ -24,11 +24,14 @@ from tp_final.dependencies import (
     get_current_user,
     get_session,
     require_bibliotecario,
+    require_linked_socio,
 )
 from tp_final.errors import (
+    AuthorNotFoundError,
     AuthorsNotFoundError,
     BookNotFoundError,
     DuplicateEmailError,
+    DuplicateFavoriteError,
     DuplicateInventoryCodeError,
     DuplicateISBNError,
     InactiveBookError,
@@ -50,6 +53,7 @@ from tp_final.repositories.accounts import AccountRepository
 from tp_final.repositories.admin_catalog import AdminCatalogRepository
 from tp_final.repositories.catalog import CatalogRepository
 from tp_final.repositories.circulation import CirculationRepository
+from tp_final.repositories.recommendations import RecommendationRepository
 from tp_final.repositories.reports import ReportRepository
 from tp_final.schemas import (
     ActivityReportItem,
@@ -69,6 +73,7 @@ from tp_final.schemas import (
     PhysicalState,
     PublisherCreate,
     PublisherResponse,
+    RecommendationResponse,
     RegisteredUser,
     TokenResponse,
 )
@@ -77,6 +82,7 @@ from tp_final.services.admin_catalog import AdminCatalogService
 from tp_final.services.auth import AuthService
 from tp_final.services.circulation import CirculationService
 from tp_final.services.links import LinkService
+from tp_final.services.recommendations import RecommendationService
 from tp_final.services.reports import ReportService
 
 PACKAGE_DIR = FilePath(__file__).resolve().parent
@@ -113,6 +119,9 @@ def create_app(
         CirculationRepository(), admin_catalog_repository
     )
     app.state.report_service = ReportService(ReportRepository())
+    app.state.recommendation_service = RecommendationService(
+        RecommendationRepository()
+    )
 
     register_routes(app)
     return app
@@ -172,6 +181,86 @@ def register_routes(app: FastAPI) -> None:
         session: Session = Depends(get_session),
     ) -> list[CatalogItem]:
         return request.app.state.catalog.list_active(session)
+
+    @app.get("/autores", response_model=list[AuthorResponse])
+    def public_list_authors(
+        request: Request,
+        q: str | None = Query(default=None, max_length=160),
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+        _user: CurrentUser = Depends(get_current_user),
+        session: Session = Depends(get_session),
+    ) -> list[AuthorResponse]:
+        return request.app.state.admin_catalog_service.list_authors(
+            session, q, limit, offset
+        )
+
+    @app.get(
+        "/me/autores-favoritos",
+        response_model=list[AuthorResponse],
+    )
+    def list_favorites(
+        request: Request,
+        user: CurrentUser = Depends(require_linked_socio),
+        session: Session = Depends(get_session),
+    ) -> list[AuthorResponse]:
+        return request.app.state.recommendation_service.list_favorites(
+            session, user
+        )
+
+    @app.post(
+        "/me/autores-favoritos/{id_autor}",
+        response_model=AuthorResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def add_favorite(
+        request: Request,
+        id_autor: int = Path(gt=0),
+        user: CurrentUser = Depends(require_linked_socio),
+        session: Session = Depends(get_session),
+    ) -> AuthorResponse:
+        try:
+            return request.app.state.recommendation_service.add_favorite(
+                session, user, id_autor
+            )
+        except AuthorNotFoundError as error:
+            raise _author_not_found() from error
+        except DuplicateFavoriteError as error:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="El autor ya está entre los favoritos",
+            ) from error
+
+    @app.delete(
+        "/me/autores-favoritos/{id_autor}",
+        status_code=status.HTTP_204_NO_CONTENT,
+    )
+    def remove_favorite(
+        request: Request,
+        id_autor: int = Path(gt=0),
+        user: CurrentUser = Depends(require_linked_socio),
+        session: Session = Depends(get_session),
+    ) -> Response:
+        try:
+            request.app.state.recommendation_service.remove_favorite(
+                session, user, id_autor
+            )
+        except AuthorNotFoundError as error:
+            raise _author_not_found() from error
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    @app.get(
+        "/me/recomendaciones",
+        response_model=RecommendationResponse,
+    )
+    def recommendations(
+        request: Request,
+        user: CurrentUser = Depends(require_linked_socio),
+        session: Session = Depends(get_session),
+    ) -> RecommendationResponse:
+        return request.app.state.recommendation_service.recommendations(
+            session, user
+        )
 
     @app.put(
         "/admin/users/{user_id}/socio",
@@ -600,6 +689,13 @@ def _missing_reference(
     else:
         detail = f"No existen los autores con IDs: {error.author_ids}"
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
+
+
+def _author_not_found() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="El autor no existe",
+    )
 
 
 def _duplicate_isbn() -> HTTPException:

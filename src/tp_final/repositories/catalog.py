@@ -5,25 +5,30 @@ from sqlalchemy.orm import Session
 
 from tp_final.schemas import CatalogItem
 
+AVAILABLE_BOOK_SQL = """
+    l.is_active = TRUE
+    AND EXISTS (
+        SELECT 1
+        FROM biblioteca.ejemplar AS e
+        WHERE e.id_libro = l.id_libro
+          AND e.is_active = TRUE
+          AND e.estado = 'operativo'
+          AND NOT EXISTS (
+              SELECT 1
+              FROM biblioteca.prestamo AS p
+              WHERE p.id_ejemplar = e.id_ejemplar
+                AND p.fecha_devolucion IS NULL
+          )
+    )
+"""
+
 CATALOG_QUERY = text(
-    """
+    f"""
     SELECT l.id_libro,
            l.titulo,
            l.isbn,
            ed.nombre AS editorial,
-           EXISTS (
-               SELECT 1
-               FROM biblioteca.ejemplar AS e
-               WHERE e.id_libro = l.id_libro
-                 AND e.is_active = TRUE
-                 AND e.estado = 'operativo'
-                 AND NOT EXISTS (
-                     SELECT 1
-                     FROM biblioteca.prestamo AS p
-                     WHERE p.id_ejemplar = e.id_ejemplar
-                       AND p.fecha_devolucion IS NULL
-                 )
-           ) AS disponible
+           ({AVAILABLE_BOOK_SQL}) AS disponible
     FROM biblioteca.libro AS l
     JOIN biblioteca.editorial AS ed ON ed.id_editorial = l.id_editorial
     WHERE l.is_active = TRUE

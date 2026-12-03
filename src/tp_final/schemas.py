@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
@@ -174,3 +174,9 @@ class ActivityReportItem(BaseModel):
     id_libro: int
     titulo: str
     cantidad_prestamos: int
+
+
+class RecommendationResponse(BaseModel):
+    criterio: Literal["autores_favoritos", "popularidad"]
+    libros: list[CatalogItem]
+    mensaje: str | None
