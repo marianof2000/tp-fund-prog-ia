@@ -20,10 +20,92 @@ Registrá los intercambios que mejoren las respuestas de la IA mediante un refin
 - **Evidencia.** `docs/plan_autenticacion.md`, secciones «Registro público», «Inicio de sesión y emisión del JWT», «Cuenta de socio», «Flujo de login.html», «Reproducción y prueba de RLS en Supabase» y «Plan de pruebas»; reglas RB-01 a RB-04.
 - **Validación humana.** El usuario definió las rutas y solicitó incorporar esas decisiones como propuestas para esta versión; su aprobación definitiva se realizará antes de implementar.
 
-## Casos restantes por registrar
+## Caso 3 · Refinamiento del plan de gestión del catálogo
 
-| Caso previsto | Cuándo se completa |
-|---|---|
-| 3. Plan de recomendaciones | Cuando exista un intercambio real que revise el uso de favoritos, la disponibilidad, el comportamiento alternativo o la actualización de la base. |
+- **Prompt original.** Se solicitó preparar el primer bloque de la Etapa 9 para gestionar libros y ejemplares, sin implementar ni migrar todavía, aplicando RB-03 y RB-05 a RB-10 e incluyendo contratos HTTP, baja lógica, coordinación futura con préstamos, análisis de RLS y pruebas.
+- **Respuesta inicial.** `docs/plan_gestion_catalogo.md` propuso rutas, transacciones, bloqueos `libro → ejemplar`, permisos para `fastapi_app` y casos de prueba, pero dejó ocho decisiones pendientes: representación del ISBN, forma de autorías, homónimos, rango del año, operaciones bajo un libro inactivo, correcciones con historial, ampliación del catálogo y garantía de autor obligatorio.
+- **Refinamiento real.** Se definió aceptar ISBN-10/13 y persistir ISBN-13, derivar el orden desde una lista de autores, admitir homónimos, limitar el año a 1–9999, precisar las operaciones de ejemplares bajo libros inactivos, mantener fijo `id_libro`, conservar `GET /catalogo`/`login.html` y garantizar autoría mediante servicio y transacción. También se pidió separar grants de `INSERT`/`UPDATE` y probar `FOR UPDATE` con `fastapi_app`.
+- **Cambio obtenido.** El plan cerró las ocho decisiones, incorporó diagnóstico previo de ISBN inválidos y colisiones sobre filas activas e inactivas, rollback de altas/ediciones con autorías parciales, procedimiento de corrección de inventario, matriz RLS por columna y una prueba real de bloqueos con la futura migración 004. La carrera completa entre baja y préstamo se conservó para circulación.
+- **Evidencia.** `docs/plan_gestion_catalogo.md`, secciones «Contratos propuestos», «Diagnóstico previo de ISBN existentes», «Transacciones e integridad», «Permisos y RLS», «Plan de pruebas» y «Decisiones cerradas en la revisión»; reglas RB-03 y RB-05 a RB-15.
+- **Validación humana.** El usuario fijó explícitamente las ocho decisiones y mantuvo la implementación, las migraciones y Supabase fuera de este paso documental.
 
-Para cada caso registrá el prompt original, un resumen de la primera respuesta, el refinamiento efectivamente usado, el cambio obtenido, la evidencia y la decisión humana. Si otra tarea aporta un ejemplo más claro, usala para sustituir uno de los casos previstos.
+## Registro técnico · Etapa 9.3, permisos de catálogo
+
+- **Pedido.** Crear `sql/postgresql/004_catalogo_role_rls.sql` con grants por columna y políticas RLS reproducibles, conservar 003 y verificar la migración con el rol real `fastapi_app` en PostgreSQL desechable.
+- **Cambio.** La 004 agrega las lecturas de `autor` y `libro_autor`; `INSERT` limitado por columna para editorial, autor, libro, autorías y ejemplares; `UPDATE` limitado para libro y ejemplar; `DELETE` sólo para reemplazar `libro_autor`; acceso a cinco secuencias; y políticas RLS con nombres explícitos. No incluye normalización de ISBN ni permisos de escritura sobre préstamos.
+- **Verificación de migraciones.** En PostgreSQL 17.12 se aplicaron 001, 003 y 004 en orden con `ON_ERROR_STOP=1`; una segunda ejecución completa de 004 confirmó su repetibilidad.
+- **Verificación positiva.** Una conexión TCP autenticada informó `current_user = fastapi_app`. Insertó editorial, dos autores, libro, dos autorías y ejemplar con IDs generados; actualizó metadatos, realizó baja/restauración lógica y reemplazó las autorías.
+- **Verificación negativa.** PostgreSQL respondió `permission denied` para borrado físico de libro/ejemplar, modificación de `ejemplar.id_libro`, actualización de autor/editorial e `INSERT`, `UPDATE` y `DELETE` sobre `prestamo`.
+- **Concurrencia.** Dos conexiones `fastapi_app` bloquearon libro y ejemplar en orden. La segunda permaneció esperando mientras la primera mantuvo `FOR UPDATE` y continuó al liberarse el bloqueo (`blocked=True`, aproximadamente 0,5 segundos).
+- **Regresión.** La suite completa de Etapa 8 pasó contra la base ya migrada: 18 pruebas, cobertura total 92 %. Se conservó una advertencia de deprecación externa entre `fastapi.testclient` y `httpx`.
+- **Alcance pendiente.** La aplicación de 004 en Supabase, la normalización/diagnóstico de ISBN y la API administrativa permanecen para pasos posteriores. La prueba completa concurrente baja–préstamo sigue reservada para circulación.
+
+## Registro técnico · Etapa 9.4, diagnóstico de ISBN
+
+- **Pedido.** Preparar una consulta de solo lectura para DBeaver que clasifique todos los ISBN de `biblioteca.libro`, valide sus dígitos de control, calcule ISBN-13 y detecte colisiones incluyendo libros inactivos.
+- **Cambio.** `sql/postgresql/005_diagnostico_isbn.sql` devuelve una fila por libro con valor actual y compacto, formato detectado, validez del control, ISBN-13 resultante, clasificación, motivo, cantidad e IDs completos de la colisión y señal de revisión manual. Es un único `WITH ... SELECT`; no contiene DML ni DDL.
+- **Verificación.** En PostgreSQL 17.12 se probaron `0-306-40615-2` y su equivalente `9780306406157` dado de baja, `9780306406158` con control inválido, `978-3-16-148410-0` con separadores y `9781861972712` canónico. La consulta produjo cinco filas: colisión `{1,2}` sobre `9780306406157`, dos normalizaciones, un inválido y dos ISBN-13 canónicos.
+- **Interpretación.** Como se incluyen activos e inactivos, un resultado vacío significa que `biblioteca.libro` no tiene filas. Un catálogo sin problemas no queda vacío: muestra todos sus libros como `CANONICO`, sin colisiones ni revisión manual.
+- **Alcance.** No se modificaron datos o esquema en Supabase. El saneamiento manual de inválidos/colisiones y la migración de normalización quedan para el paso posterior.
+
+## Registro técnico · Etapa 9.5, primer bloque de la API administrativa
+
+- **Estado previo en Supabase.** La migración 004 ya estaba aplicada y sus permisos se habían verificado con `fastapi_app`. La ejecución del diagnóstico de ISBN y un `COUNT(*)` sobre `biblioteca.libro` confirmaron que la tabla estaba vacía; por lo tanto, no hubo ISBN inválidos, normalizaciones ni colisiones que resolver antes de este bloque.
+- **Pedido.** Implementar altas y búsquedas de autores y editoriales, más alta, listado, detalle y edición de libros, sin incorporar todavía bajas, restauraciones, ejemplares ni carga remota.
+- **Cambio.** Se agregaron contratos, servicio y persistencia administrativa bajo `require_bibliotecario` (RB-03, RB-05 y RB-10). Una única función acepta ISBN-10/13 con espacios o guiones, valida el checksum y devuelve ISBN-13 canónico para altas, ediciones y filtros. El servicio deriva `orden_autoria` desde una lista de IDs única y no vacía, y confirma libro y autorías una sola vez.
+- **Transacciones.** El alta inserta libro y asociaciones antes del único `commit`. La edición bloquea el libro con `FOR UPDATE`, actualiza sus datos y reemplaza `libro_autor` dentro de la misma transacción. Cualquier error revierte todas las escrituras; la unicidad del ISBN sigue incluyendo filas inactivas (RB-05 y RB-08).
+- **Verificación local.** Se levantó PostgreSQL 17.12 en `/tmp`, se aplicaron 001, 003 y 004 con un administrador no superusuario con `CREATEROLE`, y FastAPI se conectó como `fastapi_app`. Pasaron las 15 pruebas específicas de permisos, homónimos, equivalencia y duplicación de ISBN, orden de autoría y rollback parcial de alta/edición. La suite completa pasó con 33 pruebas y cobertura total 91 %; sólo se conservó la advertencia externa de deprecación entre `fastapi.testclient` y `httpx`.
+- **Alcance pendiente.** La baja y restauración de libros, la gestión de ejemplares y cualquier carga de datos en Supabase quedan para el bloque siguiente, como estaba previsto.
+
+## Registro técnico · Etapa 9.6, inventario y baja lógica
+
+- **Pedido.** Completar la API administrativa con alta, listado, detalle y edición de ejemplares; baja y restauración de libros y ejemplares; validación de préstamos pendientes; e integración con el catálogo, reutilizando la autorización y los permisos de la migración 004.
+- **Rutas.** Se incorporaron `POST /admin/libros/{id_libro}/ejemplares`, `GET /admin/ejemplares`, `GET|PUT|DELETE /admin/ejemplares/{id_ejemplar}`, `POST /admin/ejemplares/{id_ejemplar}/restore`, `DELETE /admin/libros/{id_libro}` y `POST /admin/libros/{id_libro}/restore`. Todas dependen de `require_bibliotecario` (RB-03).
+- **Reglas aplicadas.** El código de inventario permanece único durante la baja y `id_libro` no forma parte de la edición (RB-06 y RB-08). Las transiciones actualizan `is_active` y `deleted_at` juntas con hora de PostgreSQL, son idempotentes y no alteran el estado propio de los ejemplares al cambiar el libro. Bajo un libro inactivo se permiten consulta, edición y baja del ejemplar, pero se rechazan alta y restauración con `409`, incluso cuando el ejemplar ya estaba activo (RB-08, RB-09 y RB-15).
+- **Transacciones y bloqueos.** Las operaciones resuelven y bloquean primero el libro y después el ejemplar. La baja de libro bloquea todos sus ejemplares por `id_ejemplar` ascendente. Antes de confirmar una baja se consulta `prestamo.fecha_devolucion IS NULL` dentro de la misma transacción; un pendiente produce `409`. La carrera completa con el futuro alta de préstamo permanece reservada para circulación (RB-07, RB-09, RB-11 y RB-12).
+- **Verificación específica.** En PostgreSQL 17.12 desechable, con 001/003/004 aplicadas y FastAPI autenticado como `fastapi_app`, pasaron 7 pruebas de integración: permisos, CRUD y filtros, libro inmutable, código duplicado activo/inactivo, operaciones bajo libro inactivo, transiciones repetidas, preservación de estados, bloqueo por préstamo administrativo y secuencia de disponibilidad en `GET /catalogo`.
+- **Regresión.** La suite completa pasó con 40 pruebas y cobertura total 89,23 %. `ruff check src tests` y `git diff --check` finalizaron sin errores. Se mantuvo únicamente la advertencia externa de deprecación entre `fastapi.testclient` y `httpx`.
+- **Pendiente.** No se cargaron datos en Supabase. La prueba concurrente completa entre baja y alta de préstamo se mantiene para el bloque de circulación.
+
+## Registro técnico · Etapa 9.7, verificación manual en Supabase
+
+- **Alcance.** Se probó manualmente la API ya desplegada contra PostgreSQL en Supabase usando el libro `id_libro = 2` y el ejemplar `id_ejemplar = 3`, con la migración 004 y el rol `fastapi_app` vigentes.
+- **Disponibilidad.** `GET /catalogo` reflejó el ejemplar operativo mientras libro y ejemplar estaban activos. Al dar de baja el ejemplar dejó de aportar disponibilidad y, al restaurarlo, la disponibilidad se volvió a evaluar sin cambiar el contrato del catálogo. La baja del libro lo quitó del catálogo y su restauración volvió a mostrarlo de acuerdo con el estado individual conservado del ejemplar (RB-07 a RB-09).
+- **Baja lógica y restauración.** Las operaciones administrativas de baja y restauración funcionaron para el libro 2 y el ejemplar 3 sin borrado físico ni pérdida de sus relaciones. La transición del libro no reescribió el estado propio del ejemplar.
+- **Verificación en DBeaver.** Después de cada baja se comprobó en las filas correspondientes `is_active = false` y `deleted_at` con fecha y hora; después de cada restauración se comprobó `is_active = true` y `deleted_at = NULL`. Los IDs 2 y 3 se conservaron durante todo el recorrido (RB-08 y RB-15).
+- **Resultado.** La prueba manual confirmó en Supabase el mismo comportamiento validado localmente en 9.6 para disponibilidad, baja lógica, restauración y persistencia de `is_active/deleted_at`.
+
+## Registro técnico · Circulación, plan cerrado y migración 006
+
+- **Pedido.** Cerrar las decisiones de fecha y auditoría de la primera versión, y preparar permisos/RLS de circulación sin implementar todavía la API ni modificar Supabase.
+- **Decisiones.** La zona operativa quedó fijada en `America/Argentina/Buenos_Aires`. El servidor asignará `fecha_prestamo` y `fecha_devolucion` con `CURRENT_DATE`; el alta sólo recibirá el vencimiento y la devolución sólo el ID de la ruta. La carga retroactiva y el registro separado del bibliotecario que recibe la devolución quedaron fuera de esta versión.
+- **Migración.** Se confirmó `006_circulacion_role_rls.sql` después de 004 y del diagnóstico 005. La migración revoca escrituras previas sobre `prestamo`, concede `INSERT` únicamente sobre socio, ejemplar, bibliotecario, fecha de préstamo y ambos vencimientos, y `UPDATE` sólo sobre `fecha_devolucion`. RLS exige altas pendientes del día operativo, vencimientos válidos y una única transición de pendiente a devuelto en la fecha del servidor. No concede `DELETE` ni `UPDATE` sobre la secuencia.
+- **Repetibilidad.** En PostgreSQL 17.12 desechable se aplicaron 001, 003, 004 y 006 con un administrador `CREATEROLE` no superusuario; 006 se ejecutó dos veces consecutivas sin error. La contraseña de prueba de `fastapi_app` se configuró por separado y no forma parte del SQL.
+- **Verificación positiva.** Una conexión TCP autenticada informó `current_user = fastapi_app` y zona `America/Argentina/Buenos_Aires`. Insertó un préstamo pendiente y lo devolvió: el primer cierre produjo `UPDATE 1` y el segundo `UPDATE 0`, sin reescribir la fila.
+- **Verificación negativa.** Un segundo pendiente para el mismo ejemplar fue rechazado por `uq_prestamo_ejemplar_pendiente`. PostgreSQL rechazó el borrado y los cambios de socio, ejemplar, vencimiento y bibliotecario por falta de privilegios; rechazó una devolución incluida en el alta por falta de privilegio de columna y un alta retroactiva por RLS.
+- **Regresión de catálogo.** Los privilegios de 004 continuaron vigentes para altas y ediciones por columna, reemplazo de autorías y bloqueos `FOR UPDATE`; se ejecutaron un `INSERT` de editorial, un `UPDATE` de libro y un bloqueo dentro de una transacción revertida. El borrado físico de libro siguió sin permiso.
+- **Alcance pendiente.** La API de préstamos/devoluciones y la aplicación de 006 en Supabase quedan para el paso posterior a la revisión de esta migración.
+
+## Registro técnico · Implementación del bloque de circulación
+
+- **Estado previo.** Las tres políticas aplicables a `prestamo` ya estaban verificadas en Supabase mediante la migración 006. La implementación y sus datos de prueba se mantuvieron en el repositorio y PostgreSQL local.
+- **Rutas.** Se incorporaron `POST /admin/prestamos` y `POST /admin/prestamos/{id_prestamo}/devolucion`, ambas protegidas por `require_bibliotecario` (RB-03). El alta obtiene `id_bibliotecario` de la sesión, acepta socio, ejemplar y vencimiento; la devolución no recibe cuerpo.
+- **Fecha operativa.** Las sesiones fijan `America/Argentina/Buenos_Aires` y la persistencia usa la misma expresión de fecha explícita que RLS 006 para préstamo y devolución. El vencimiento se valida contra esa fecha y ambos campos de vencimiento se guardan iguales (RB-13 y RB-14).
+- **Transacciones.** El alta valida el socio y bloquea libro → ejemplar antes de releer actividad, estado físico y ausencia de pendientes. La devolución resuelve el ejemplar con una lectura simple, bloquea libro → ejemplar y ejecuta una actualización condicional sobre `fecha_devolucion IS NULL`. Si afecta cero filas, otra lectura simple distingue préstamo inexistente (`404`) de ya devuelto (`409`), sin inferir existencia desde un bloqueo sujeto a la política RLS de `UPDATE` (RB-07 y RB-11 a RB-15).
+- **Pruebas específicas.** Pasaron 9 pruebas contra PostgreSQL 17.12 con conexiones de aplicación autenticadas como `fastapi_app`: permisos de cuenta común, contratos y validaciones, dos altas simultáneas, dos devoluciones simultáneas, disponibilidad en `GET /catalogo` y cuatro carreras baja–préstamo para libro/ejemplar en ambos órdenes. En cada carrera se verificó el estado final directamente en la base.
+- **Regresión.** La suite completa pasó con 49 pruebas y cobertura total 89,76 % (`pytest --cov=tp_final --cov-fail-under=80`). `ruff check src tests` y `git diff --check` finalizaron sin errores. Se mantuvo una única advertencia externa de deprecación entre `fastapi.testclient` y `httpx`.
+
+## Registro técnico · Prueba manual de circulación en Supabase
+
+- **Datos.** La verificación manual utilizó el libro `id_libro = 2`, el ejemplar `id_ejemplar = 3` y la ficha `id_socio = 4`, con la migración 006 y el rol `fastapi_app` ya vigentes en Supabase.
+- **Préstamo.** Un bibliotecario autenticado registró el préstamo para el socio 4 y el ejemplar 3. La fila conservó el libro asociado mediante el ejemplar, tomó el responsable desde la sesión y quedó pendiente con `fecha_devolucion = NULL`. `GET /catalogo` pasó a informar que el libro 2 no tenía ese ejemplar disponible (RB-03, RB-07 y RB-11 a RB-13).
+- **Devolución.** La devolución completó la fecha operativa sin reemplazar socio, ejemplar, vencimiento ni bibliotecario. La fila permaneció como historial y `GET /catalogo` volvió a evaluar el ejemplar 3 como disponible. Un nuevo intento no reescribió la devolución (RB-14 y RB-15).
+- **Verificación directa.** En DBeaver se comprobaron los vínculos con libro 2, ejemplar 3 y socio 4, la transición de pendiente a devuelto y la conservación de una única fila histórica. El recorrido confirmó en Supabase el comportamiento validado por las pruebas locales de circulación.
+
+## Registro técnico · Informe de actividad por libro
+
+- **Pedido.** Implementar `GET /admin/informes/actividad` con fechas obligatorias, extremos inclusivos, autorización de bibliotecario y la consulta analítica parametrizada prevista en el plan (RB-03, RB-16 y RB-17).
+- **Implementación.** La ruta delega la validación del rango al servicio y la persistencia ejecuta un `JOIN` entre `prestamo`, `ejemplar` y `libro`, con `GROUP BY` por libro. Cuenta pendientes y devueltos según `fecha_prestamo`, no filtra actividad lógica y ordena por cantidad descendente, título ascendente e ID ascendente. Un rango invertido devuelve `422` y uno sin actividad devuelve `[]`.
+- **Permisos.** No fue necesaria otra migración: las políticas y grants de lectura de 003 ya permiten a `fastapi_app` consultar las tres tablas, incluidas filas históricas activas e inactivas.
+- **Pruebas específicas.** Pasaron 3 pruebas de integración contra PostgreSQL 17.12 con la aplicación autenticada como `fastapi_app`. Se cubrieron ambos extremos inclusivos, un préstamo fuera del rango, préstamos pendientes y devueltos, libro y ejemplar dados de baja, desempates por título e ID, rango vacío, parámetros obligatorios, rango invertido y cuenta común con `403`.
+- **Regresión.** La suite completa pasó con 52 pruebas y cobertura total 90,10 %. `ruff check src tests` y `git diff --check` finalizaron sin errores. Se mantuvo únicamente la advertencia externa de deprecación entre `fastapi.testclient` y `httpx`.

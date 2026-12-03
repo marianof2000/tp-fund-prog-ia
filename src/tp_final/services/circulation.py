@@ -1,0 +1,119 @@
+"""Reglas transaccionales de circulación (RB-07 y RB-11 a RB-15)."""
+
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from tp_final.errors import (
+    BookNotFoundError,
+    InvalidLoanDueDateError,
+    InventoryNotFoundError,
+    InventoryUnavailableError,
+    LoanAlreadyReturnedError,
+    LoanNotFoundError,
+    SocioNotFoundError,
+)
+from tp_final.repositories.admin_catalog import AdminCatalogRepository
+from tp_final.repositories.circulation import CirculationRepository
+from tp_final.schemas import LoanCreate, LoanResponse
+
+
+class CirculationService:
+    """Coordinar disponibilidad, bloqueos y escrituras de préstamos."""
+
+    def __init__(
+        self,
+        repository: CirculationRepository,
+        catalog_repository: AdminCatalogRepository,
+    ) -> None:
+        self._repository = repository
+        self._catalog_repository = catalog_repository
+
+    def create_loan(
+        self,
+        session: Session,
+        body: LoanCreate,
+        librarian_id: int,
+    ) -> LoanResponse:
+        try:
+            if not self._repository.socio_exists(session, body.id_socio):
+                raise SocioNotFoundError
+            book_id = self._inventory_book_id(session, body.id_ejemplar)
+            book_active = self._catalog_repository.book_activity_for_update(
+                session, book_id
+            )
+            if book_active is None:
+                raise BookNotFoundError
+            inventory = self._catalog_repository.inventory_for_update(
+                session, body.id_ejemplar
+            )
+            if inventory is None:
+                raise InventoryNotFoundError
+            if (
+                not book_active
+                or not inventory.is_active
+                or inventory.estado != "operativo"
+                or self._catalog_repository.has_pending_loans(
+                    session, [body.id_ejemplar]
+                )
+            ):
+                raise InventoryUnavailableError
+            if body.fecha_vencimiento < self._repository.operational_date(
+                session
+            ):
+                raise InvalidLoanDueDateError
+            loan = self._repository.add_loan(
+                session,
+                socio_id=body.id_socio,
+                inventory_id=body.id_ejemplar,
+                librarian_id=librarian_id,
+                due_date=body.fecha_vencimiento,
+            )
+            session.commit()
+            return loan
+        except IntegrityError as error:
+            session.rollback()
+            if _constraint_name(error) == "uq_prestamo_ejemplar_pendiente":
+                raise InventoryUnavailableError from error
+            raise
+        except Exception:
+            session.rollback()
+            raise
+
+    def return_loan(self, session: Session, loan_id: int) -> LoanResponse:
+        try:
+            inventory_id = self._repository.loan_inventory_id(session, loan_id)
+            if inventory_id is None:
+                raise LoanNotFoundError
+            book_id = self._inventory_book_id(session, inventory_id)
+            if self._catalog_repository.book_activity_for_update(
+                session, book_id
+            ) is None:
+                raise BookNotFoundError
+            if self._catalog_repository.inventory_for_update(
+                session, inventory_id
+            ) is None:
+                raise InventoryNotFoundError
+
+            loan = self._repository.return_pending_loan(session, loan_id)
+            if loan is None:
+                if self._repository.loan_exists(session, loan_id):
+                    raise LoanAlreadyReturnedError
+                raise LoanNotFoundError
+            session.commit()
+            return loan
+        except Exception:
+            session.rollback()
+            raise
+
+    def _inventory_book_id(self, session: Session, inventory_id: int) -> int:
+        book_id = self._catalog_repository.inventory_book_id(
+            session, inventory_id
+        )
+        if book_id is None:
+            raise InventoryNotFoundError
+        return book_id
+
+
+def _constraint_name(error: IntegrityError) -> str | None:
+    diagnostic = getattr(error.orig, "diag", None)
+    return getattr(diagnostic, "constraint_name", None)

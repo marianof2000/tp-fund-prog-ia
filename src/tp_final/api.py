@@ -1,8 +1,18 @@
 """Aplicación web y API de la biblioteca."""
 
-from pathlib import Path
+from datetime import date
+from pathlib import Path as FilePath
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import (
+    Depends,
+    FastAPI,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import Engine
@@ -16,28 +26,60 @@ from tp_final.dependencies import (
     require_bibliotecario,
 )
 from tp_final.errors import (
+    AuthorsNotFoundError,
+    BookNotFoundError,
     DuplicateEmailError,
+    DuplicateInventoryCodeError,
+    DuplicateISBNError,
+    InactiveBookError,
+    InvalidActivityRangeError,
     InvalidCredentialsError,
+    InvalidLoanDueDateError,
+    InventoryNotFoundError,
+    InventoryUnavailableError,
     LinkConflictError,
+    LoanAlreadyReturnedError,
+    LoanNotFoundError,
+    PendingLoanError,
+    PublisherNotFoundError,
     SocioNotFoundError,
     UserNotFoundError,
 )
+from tp_final.isbn import normalize_isbn
 from tp_final.repositories.accounts import AccountRepository
+from tp_final.repositories.admin_catalog import AdminCatalogRepository
 from tp_final.repositories.catalog import CatalogRepository
+from tp_final.repositories.circulation import CirculationRepository
+from tp_final.repositories.reports import ReportRepository
 from tp_final.schemas import (
+    ActivityReportItem,
+    AuthorCreate,
+    AuthorResponse,
+    BookResponse,
+    BookWrite,
     CatalogItem,
     Credentials,
     CurrentUser,
+    InventoryResponse,
+    InventoryWrite,
     LinkSocioRequest,
     LinkSocioResponse,
+    LoanCreate,
+    LoanResponse,
+    PhysicalState,
+    PublisherCreate,
+    PublisherResponse,
     RegisteredUser,
     TokenResponse,
 )
 from tp_final.security import PasswordManager, TokenManager
+from tp_final.services.admin_catalog import AdminCatalogService
 from tp_final.services.auth import AuthService
+from tp_final.services.circulation import CirculationService
 from tp_final.services.links import LinkService
+from tp_final.services.reports import ReportService
 
-PACKAGE_DIR = Path(__file__).resolve().parent
+PACKAGE_DIR = FilePath(__file__).resolve().parent
 STATIC_DIR = PACKAGE_DIR / "static"
 LOGIN_HTML = PACKAGE_DIR / "templates" / "login.html"
 
@@ -63,13 +105,21 @@ def create_app(
     app.state.auth_service = AuthService(accounts, PasswordManager(), tokens)
     app.state.link_service = LinkService(accounts)
     app.state.catalog = CatalogRepository()
+    admin_catalog_repository = AdminCatalogRepository()
+    app.state.admin_catalog_service = AdminCatalogService(
+        admin_catalog_repository
+    )
+    app.state.circulation_service = CirculationService(
+        CirculationRepository(), admin_catalog_repository
+    )
+    app.state.report_service = ReportService(ReportRepository())
 
     register_routes(app)
     return app
 
 
 def register_routes(app: FastAPI) -> None:
-    """Definir los contratos HTTP de la Etapa 8."""
+    """Definir los contratos HTTP de autenticación y catálogo."""
 
     @app.get("/login", include_in_schema=False)
     def login_view() -> FileResponse:
@@ -153,3 +203,449 @@ def register_routes(app: FastAPI) -> None:
                 status_code=status.HTTP_409_CONFLICT,
                 detail="La cuenta o la ficha ya está vinculada",
             ) from error
+
+    @app.post(
+        "/admin/autores",
+        response_model=AuthorResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def create_author(
+        body: AuthorCreate,
+        request: Request,
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> AuthorResponse:
+        return request.app.state.admin_catalog_service.create_author(session, body)
+
+    @app.get("/admin/autores", response_model=list[AuthorResponse])
+    def list_authors(
+        request: Request,
+        q: str | None = Query(default=None, max_length=160),
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> list[AuthorResponse]:
+        return request.app.state.admin_catalog_service.list_authors(
+            session, q, limit, offset
+        )
+
+    @app.post(
+        "/admin/editoriales",
+        response_model=PublisherResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def create_publisher(
+        body: PublisherCreate,
+        request: Request,
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> PublisherResponse:
+        return request.app.state.admin_catalog_service.create_publisher(session, body)
+
+    @app.get("/admin/editoriales", response_model=list[PublisherResponse])
+    def list_publishers(
+        request: Request,
+        q: str | None = Query(default=None, max_length=120),
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> list[PublisherResponse]:
+        return request.app.state.admin_catalog_service.list_publishers(
+            session, q, limit, offset
+        )
+
+    @app.post(
+        "/admin/libros",
+        response_model=BookResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def create_book(
+        body: BookWrite,
+        request: Request,
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> BookResponse:
+        try:
+            return request.app.state.admin_catalog_service.create_book(session, body)
+        except (
+            PublisherNotFoundError,
+            AuthorsNotFoundError,
+        ) as error:
+            raise _missing_reference(error) from error
+        except DuplicateISBNError as error:
+            raise _duplicate_isbn() from error
+
+    @app.get("/admin/libros", response_model=list[BookResponse])
+    def list_books(
+        request: Request,
+        is_active: bool | None = None,
+        isbn: str | None = Query(default=None, max_length=40),
+        q: str | None = Query(default=None, max_length=200),
+        id_editorial: int | None = Query(default=None, gt=0),
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> list[BookResponse]:
+        canonical_isbn = None
+        if isbn is not None:
+            try:
+                canonical_isbn = normalize_isbn(isbn)
+            except ValueError as error:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=str(error),
+                ) from error
+        return request.app.state.admin_catalog_service.list_books(
+            session,
+            is_active=is_active,
+            isbn=canonical_isbn,
+            query=q,
+            publisher_id=id_editorial,
+            limit=limit,
+            offset=offset,
+        )
+
+    @app.get("/admin/libros/{id_libro}", response_model=BookResponse)
+    def get_book(
+        id_libro: int,
+        request: Request,
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> BookResponse:
+        try:
+            return request.app.state.admin_catalog_service.get_book(session, id_libro)
+        except BookNotFoundError as error:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="El libro no existe",
+            ) from error
+
+    @app.put("/admin/libros/{id_libro}", response_model=BookResponse)
+    def update_book(
+        id_libro: int,
+        body: BookWrite,
+        request: Request,
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> BookResponse:
+        try:
+            return request.app.state.admin_catalog_service.update_book(
+                session, id_libro, body
+            )
+        except BookNotFoundError as error:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="El libro no existe",
+            ) from error
+        except (
+            PublisherNotFoundError,
+            AuthorsNotFoundError,
+        ) as error:
+            raise _missing_reference(error) from error
+        except DuplicateISBNError as error:
+            raise _duplicate_isbn() from error
+
+    @app.delete(
+        "/admin/libros/{id_libro}",
+        status_code=status.HTTP_204_NO_CONTENT,
+    )
+    def deactivate_book(
+        id_libro: int,
+        request: Request,
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> Response:
+        try:
+            request.app.state.admin_catalog_service.deactivate_book(
+                session, id_libro
+            )
+        except BookNotFoundError as error:
+            raise _book_not_found() from error
+        except PendingLoanError as error:
+            raise _pending_loan() from error
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    @app.post(
+        "/admin/libros/{id_libro}/restore",
+        response_model=BookResponse,
+    )
+    def restore_book(
+        id_libro: int,
+        request: Request,
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> BookResponse:
+        try:
+            return request.app.state.admin_catalog_service.restore_book(
+                session, id_libro
+            )
+        except BookNotFoundError as error:
+            raise _book_not_found() from error
+
+    @app.post(
+        "/admin/libros/{id_libro}/ejemplares",
+        response_model=InventoryResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def create_inventory(
+        id_libro: int,
+        body: InventoryWrite,
+        request: Request,
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> InventoryResponse:
+        try:
+            return request.app.state.admin_catalog_service.create_inventory(
+                session, id_libro, body
+            )
+        except BookNotFoundError as error:
+            raise _book_not_found() from error
+        except InactiveBookError as error:
+            raise _inactive_book() from error
+        except DuplicateInventoryCodeError as error:
+            raise _duplicate_inventory_code() from error
+
+    @app.get("/admin/ejemplares", response_model=list[InventoryResponse])
+    def list_inventory(
+        request: Request,
+        id_libro: int | None = Query(default=None, gt=0),
+        is_active: bool | None = None,
+        estado: PhysicalState | None = None,
+        codigo_inventario: str | None = Query(
+            default=None, min_length=1, max_length=40
+        ),
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> list[InventoryResponse]:
+        return request.app.state.admin_catalog_service.list_inventory(
+            session,
+            book_id=id_libro,
+            is_active=is_active,
+            state=estado,
+            inventory_code=codigo_inventario,
+            limit=limit,
+            offset=offset,
+        )
+
+    @app.get(
+        "/admin/ejemplares/{id_ejemplar}",
+        response_model=InventoryResponse,
+    )
+    def get_inventory(
+        id_ejemplar: int,
+        request: Request,
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> InventoryResponse:
+        try:
+            return request.app.state.admin_catalog_service.get_inventory(
+                session, id_ejemplar
+            )
+        except InventoryNotFoundError as error:
+            raise _inventory_not_found() from error
+
+    @app.put(
+        "/admin/ejemplares/{id_ejemplar}",
+        response_model=InventoryResponse,
+    )
+    def update_inventory(
+        id_ejemplar: int,
+        body: InventoryWrite,
+        request: Request,
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> InventoryResponse:
+        try:
+            return request.app.state.admin_catalog_service.update_inventory(
+                session, id_ejemplar, body
+            )
+        except InventoryNotFoundError as error:
+            raise _inventory_not_found() from error
+        except DuplicateInventoryCodeError as error:
+            raise _duplicate_inventory_code() from error
+
+    @app.delete(
+        "/admin/ejemplares/{id_ejemplar}",
+        status_code=status.HTTP_204_NO_CONTENT,
+    )
+    def deactivate_inventory(
+        id_ejemplar: int,
+        request: Request,
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> Response:
+        try:
+            request.app.state.admin_catalog_service.deactivate_inventory(
+                session, id_ejemplar
+            )
+        except InventoryNotFoundError as error:
+            raise _inventory_not_found() from error
+        except PendingLoanError as error:
+            raise _pending_loan() from error
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    @app.post(
+        "/admin/ejemplares/{id_ejemplar}/restore",
+        response_model=InventoryResponse,
+    )
+    def restore_inventory(
+        id_ejemplar: int,
+        request: Request,
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> InventoryResponse:
+        try:
+            return request.app.state.admin_catalog_service.restore_inventory(
+                session, id_ejemplar
+            )
+        except InventoryNotFoundError as error:
+            raise _inventory_not_found() from error
+        except InactiveBookError as error:
+            raise _inactive_book() from error
+
+    @app.post(
+        "/admin/prestamos",
+        response_model=LoanResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def create_loan(
+        body: LoanCreate,
+        request: Request,
+        bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> LoanResponse:
+        librarian_id = bibliotecario.id_bibliotecario
+        assert librarian_id is not None
+        try:
+            return request.app.state.circulation_service.create_loan(
+                session, body, librarian_id
+            )
+        except SocioNotFoundError as error:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="La ficha de socio no existe",
+            ) from error
+        except InventoryNotFoundError as error:
+            raise _inventory_not_found() from error
+        except InventoryUnavailableError as error:
+            raise _inventory_unavailable() from error
+        except InvalidLoanDueDateError as error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    "La fecha de vencimiento no puede ser anterior "
+                    "a la fecha del préstamo"
+                ),
+            ) from error
+
+    @app.post(
+        "/admin/prestamos/{id_prestamo}/devolucion",
+        response_model=LoanResponse,
+    )
+    def return_loan(
+        request: Request,
+        id_prestamo: int = Path(gt=0),
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> LoanResponse:
+        try:
+            return request.app.state.circulation_service.return_loan(
+                session, id_prestamo
+            )
+        except LoanNotFoundError as error:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="El préstamo no existe",
+            ) from error
+        except LoanAlreadyReturnedError as error:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="El préstamo ya fue devuelto",
+            ) from error
+
+    @app.get(
+        "/admin/informes/actividad",
+        response_model=list[ActivityReportItem],
+    )
+    def activity_report(
+        request: Request,
+        fecha_desde: date = Query(),
+        fecha_hasta: date = Query(),
+        _bibliotecario: CurrentUser = Depends(require_bibliotecario),
+        session: Session = Depends(get_session),
+    ) -> list[ActivityReportItem]:
+        try:
+            return request.app.state.report_service.activity_by_book(
+                session, fecha_desde, fecha_hasta
+            )
+        except InvalidActivityRangeError as error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    "fecha_desde debe ser anterior o igual a fecha_hasta"
+                ),
+            ) from error
+
+
+def _missing_reference(
+    error: PublisherNotFoundError | AuthorsNotFoundError,
+) -> HTTPException:
+    if isinstance(error, PublisherNotFoundError):
+        detail = "La editorial no existe"
+    else:
+        detail = f"No existen los autores con IDs: {error.author_ids}"
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
+
+
+def _duplicate_isbn() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="El ISBN ya pertenece a otro libro",
+    )
+
+
+def _book_not_found() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="El libro no existe",
+    )
+
+
+def _inventory_not_found() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="El ejemplar no existe",
+    )
+
+
+def _duplicate_inventory_code() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="El código de inventario ya pertenece a otro ejemplar",
+    )
+
+
+def _inactive_book() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="El libro está inactivo",
+    )
+
+
+def _pending_loan() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="La baja está bloqueada por un préstamo pendiente",
+    )
+
+
+def _inventory_unavailable() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="El ejemplar no está disponible",
+    )

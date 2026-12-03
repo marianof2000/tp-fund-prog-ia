@@ -5,6 +5,7 @@ from collections.abc import Iterator
 import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from tp_final.repositories.accounts import AccountRepository
@@ -22,6 +23,9 @@ def get_session(request: Request) -> Iterator[Session]:
     """Abrir una sesión por solicitud."""
 
     with request.app.state.session_factory() as session:
+        session.execute(
+            text("SET LOCAL TIME ZONE 'America/Argentina/Buenos_Aires'")
+        )
         yield session
 
 

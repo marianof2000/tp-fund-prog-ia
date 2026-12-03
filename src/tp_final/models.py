@@ -72,6 +72,15 @@ class Editorial(Base):
     nombre: Mapped[str] = mapped_column(String(120))
 
 
+class Autor(Base):
+    __tablename__ = "autor"
+    __table_args__ = {"schema": "biblioteca"}
+
+    id_autor: Mapped[int] = mapped_column(Integer, primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(80))
+    apellido: Mapped[str] = mapped_column(String(80))
+
+
 class Libro(Base):
     __tablename__ = "libro"
     __table_args__ = {"schema": "biblioteca"}
@@ -85,3 +94,52 @@ class Libro(Base):
     )
     is_active: Mapped[bool] = mapped_column(Boolean)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LibroAutor(Base):
+    __tablename__ = "libro_autor"
+    __table_args__ = {"schema": "biblioteca"}
+
+    id_libro_autor: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id_libro: Mapped[int] = mapped_column(
+        ForeignKey("biblioteca.libro.id_libro")
+    )
+    id_autor: Mapped[int] = mapped_column(
+        ForeignKey("biblioteca.autor.id_autor")
+    )
+    orden_autoria: Mapped[int] = mapped_column(SmallInteger)
+
+
+class Ejemplar(Base):
+    __tablename__ = "ejemplar"
+    __table_args__ = {"schema": "biblioteca"}
+
+    id_ejemplar: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id_libro: Mapped[int] = mapped_column(
+        ForeignKey("biblioteca.libro.id_libro")
+    )
+    codigo_inventario: Mapped[str] = mapped_column(String(40), unique=True)
+    fecha_incorporacion: Mapped[date] = mapped_column(Date)
+    estado: Mapped[str] = mapped_column(String(13))
+    is_active: Mapped[bool] = mapped_column(Boolean)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Prestamo(Base):
+    __tablename__ = "prestamo"
+    __table_args__ = {"schema": "biblioteca"}
+
+    id_prestamo: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id_socio: Mapped[int] = mapped_column(
+        ForeignKey("biblioteca.socio.id_persona")
+    )
+    id_ejemplar: Mapped[int] = mapped_column(
+        ForeignKey("biblioteca.ejemplar.id_ejemplar")
+    )
+    id_bibliotecario: Mapped[int] = mapped_column(
+        ForeignKey("biblioteca.bibliotecario.id_persona")
+    )
+    fecha_prestamo: Mapped[date] = mapped_column(Date)
+    fecha_vencimiento_inicial: Mapped[date] = mapped_column(Date)
+    fecha_vencimiento_actual: Mapped[date] = mapped_column(Date)
+    fecha_devolucion: Mapped[date | None] = mapped_column(Date)
