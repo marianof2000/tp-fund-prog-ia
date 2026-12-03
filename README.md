@@ -6,8 +6,9 @@ registro, login con JWT, catálogo privado y vinculación cuenta–socio.
 ## Configuración local
 
 1. Instalá las dependencias con `uv sync`.
-2. Aplicá `sql/postgresql/001_esquema_inicial.sql` y luego
-   `sql/postgresql/003_fastapi_role_rls.sql` con una conexión administrativa.
+2. Aplicá las migraciones ejecutables `001`, `003`, `004`, `006` y `007`, en
+   ese orden, con una conexión administrativa. `002` verifica el esquema y
+   `005` diagnostica ISBN: son consultas auxiliares, no migraciones.
 3. Asigná una contraseña al rol `fastapi_app` por un canal seguro.
 4. Copiá `.env.example` a `.env` y configurá `DATABASE_URL` y un
    `JWT_SECRET` aleatorio de al menos 32 bytes.
@@ -19,14 +20,48 @@ Su aplicación en el proyecto remoto queda como una operación posterior.
 
 ## Pruebas PostgreSQL
 
-La suite requiere dos URLs sobre una base desechable con los scripts ya
-aplicados:
+La suite requiere dos URLs sobre una base desechable: una administrativa para
+los fixtures y otra autenticada como `fastapi_app`. Este recorrido completo no
+usa Supabase y presupone que `initdb`, `pg_ctl` y `psql` están en `PATH`:
 
 ```bash
-TEST_DATABASE_ADMIN_URL='postgresql+psycopg://administrador:...@host/base' \
-TEST_DATABASE_URL='postgresql+psycopg://fastapi_app:...@host/base' \
-uv run pytest --cov=tp_final --cov-report=term-missing --cov-fail-under=80
+TP_TEST_DIR=$(mktemp -d /tmp/tp-final-pg.XXXXXX)
+TP_TEST_PORT=55434
+
+initdb -D "$TP_TEST_DIR/data" \
+  --auth-local=trust \
+  --auth-host=scram-sha-256 \
+  --username=pgadmin
+pg_ctl -D "$TP_TEST_DIR/data" \
+  -l "$TP_TEST_DIR/postgresql.log" \
+  -o "-c listen_addresses='' -p $TP_TEST_PORT -k $TP_TEST_DIR" start
+
+psql -h "$TP_TEST_DIR" -p "$TP_TEST_PORT" -U pgadmin -d postgres \
+  -v ON_ERROR_STOP=1 -f sql/postgresql/001_esquema_inicial.sql
+psql -h "$TP_TEST_DIR" -p "$TP_TEST_PORT" -U pgadmin -d postgres \
+  -v ON_ERROR_STOP=1 -f sql/postgresql/003_fastapi_role_rls.sql
+psql -h "$TP_TEST_DIR" -p "$TP_TEST_PORT" -U pgadmin -d postgres \
+  -v ON_ERROR_STOP=1 -f sql/postgresql/004_catalogo_role_rls.sql
+psql -h "$TP_TEST_DIR" -p "$TP_TEST_PORT" -U pgadmin -d postgres \
+  -v ON_ERROR_STOP=1 -f sql/postgresql/006_circulacion_role_rls.sql
+psql -h "$TP_TEST_DIR" -p "$TP_TEST_PORT" -U pgadmin -d postgres \
+  -v ON_ERROR_STOP=1 -f sql/postgresql/007_recomendaciones_role_rls.sql
+
+export TEST_DATABASE_ADMIN_URL="postgresql+psycopg://pgadmin@/postgres?host=$TP_TEST_DIR&port=$TP_TEST_PORT"
+export TEST_DATABASE_URL="postgresql+psycopg://fastapi_app@/postgres?host=$TP_TEST_DIR&port=$TP_TEST_PORT"
+
+UV_CACHE_DIR=/tmp/uv-cache uv run pytest \
+  --cov=tp_final \
+  --cov-report=term-missing \
+  --cov-fail-under=80
+UV_CACHE_DIR=/tmp/uv-cache uv run ruff check src tests
+git diff --check
+
+pg_ctl -D "$TP_TEST_DIR/data" stop
 ```
 
-La URL administrativa se usa solo para preparar datos aislados; todas las
-solicitudes de FastAPI se ejecutan con `fastapi_app` y RLS activo.
+La URL administrativa se usa sólo para preparar y limpiar datos aislados. Las
+solicitudes de FastAPI se ejecutan con `fastapi_app`; la suite verifica además
+que el rol efectivo sea ése y que RLS permanezca activo. El directorio temporal
+queda disponible al terminar para inspeccionar el log o descartarlo de forma
+manual.
