@@ -65,3 +65,30 @@ solicitudes de FastAPI se ejecutan con `fastapi_app`; la suite verifica además
 que el rol efectivo sea ése y que RLS permanezca activo. El directorio temporal
 queda disponible al terminar para inspeccionar el log o descartarlo de forma
 manual.
+
+## Integración continua
+
+El workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) se ejecuta
+en cada `push` y no se conecta a Supabase. Sus dos jobs independientes:
+
+- levantan PostgreSQL 17, aplican `001`, `003`, `004`, `006` y `007`, asignan
+  una contraseña efímera al rol `fastapi_app` y ejecutan las 60 pruebas con el
+  mínimo de cobertura del 80 %;
+- ejecutan `bandit -r src/tp_final --confidence-level medium` sobre el código
+  de la aplicación. El umbral conserva hallazgos de confianza media y alta;
+  las composiciones SQL de disponibilidad, formadas sólo por constantes del
+  repositorio, fueron revisadas como falsos positivos de confianza baja.
+
+El runner instala la versión declarada en `.python-version` y resuelve todas
+las dependencias desde `uv.lock` mediante `uv sync --locked --all-groups`.
+Las credenciales visibles en el workflow sólo existen dentro del servicio
+desechable de CI. No se usan secretos ni conexiones del proyecto Supabase.
+
+Antes del push se pueden reproducir los mismos controles estáticos con:
+
+```bash
+UV_CACHE_DIR=/tmp/uv-cache uv sync --locked --all-groups
+UV_CACHE_DIR=/tmp/uv-cache uv run bandit -r src/tp_final --confidence-level medium
+UV_CACHE_DIR=/tmp/uv-cache uv run ruff check src tests
+git diff --check
+```

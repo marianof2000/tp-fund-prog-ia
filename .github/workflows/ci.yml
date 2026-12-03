@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Pytest con PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: tp_final_test
+          POSTGRES_USER: ci_admin
+          POSTGRES_PASSWORD: ci_admin_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_admin -d tp_final_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGDATABASE: tp_final_test
+      PGUSER: ci_admin
+      PGPASSWORD: ci_admin_only
+      TEST_DATABASE_ADMIN_URL: postgresql+psycopg://ci_admin:ci_admin_only@localhost:5432/tp_final_test
+      TEST_DATABASE_URL: postgresql+psycopg://fastapi_app:ci_fastapi_app_only@localhost:5432/tp_final_test
+    steps:
+      - name: Obtener el repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Instalar Python y dependencias bloqueadas
+        run: |
+          uv python install
+          uv sync --locked --all-groups
+
+      - name: Aplicar migraciones y configurar el rol de CI
+        run: |
+          psql -v ON_ERROR_STOP=1 -f sql/postgresql/001_esquema_inicial.sql
+          psql -v ON_ERROR_STOP=1 -f sql/postgresql/003_fastapi_role_rls.sql
+          psql -v ON_ERROR_STOP=1 -f sql/postgresql/004_catalogo_role_rls.sql
+          psql -v ON_ERROR_STOP=1 -f sql/postgresql/006_circulacion_role_rls.sql
+          psql -v ON_ERROR_STOP=1 -f sql/postgresql/007_recomendaciones_role_rls.sql
+          psql -v ON_ERROR_STOP=1 \
+            -c "ALTER ROLE fastapi_app PASSWORD 'ci_fastapi_app_only'"
+
+      - name: Ejecutar integración y cobertura
+        run: >-
+          uv run pytest
+          --cov=tp_final
+          --cov-report=term-missing
+          --cov-fail-under=80
+
+  security:
+    name: Bandit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener el repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Instalar Python y dependencias bloqueadas
+        run: |
+          uv python install
+          uv sync --locked --all-groups
+
+      - name: Analizar src/tp_final
+        run: uv run bandit -r src/tp_final --confidence-level medium

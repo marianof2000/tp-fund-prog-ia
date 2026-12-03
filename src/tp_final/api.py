@@ -609,7 +609,11 @@ def register_routes(app: FastAPI) -> None:
         session: Session = Depends(get_session),
     ) -> LoanResponse:
         librarian_id = bibliotecario.id_bibliotecario
-        assert librarian_id is not None
+        if librarian_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="La cuenta no tiene permisos de bibliotecario",
+            )
         try:
             return request.app.state.circulation_service.create_loan(
                 session, body, librarian_id

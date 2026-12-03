@@ -9,6 +9,11 @@ wheels/
 # Virtual environments
 .venv
 .env
+.env.*
+!.env.example
+*.key
+*.pem
+*.crt
 .coverage
 htmlcov/
 .pytest_cache/

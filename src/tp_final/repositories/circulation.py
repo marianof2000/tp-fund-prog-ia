@@ -29,7 +29,8 @@ class CirculationRepository:
 
     def operational_date(self, session: Session) -> date:
         value = session.scalar(select(_operational_date()))
-        assert isinstance(value, date)
+        if not isinstance(value, date):
+            raise RuntimeError("PostgreSQL no devolvió la fecha operativa")
         return value
 
     def add_loan(

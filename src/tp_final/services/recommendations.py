@@ -76,7 +76,8 @@ class RecommendationService:
 
     def _set_context(self, session: Session, user: CurrentUser) -> int:
         socio_id = user.id_socio
-        assert socio_id is not None
+        if socio_id is None:
+            raise ValueError("La cuenta no tiene una ficha de socio vinculada")
         self._repository.set_account_context(session, user.id_user)
         return socio_id
 
