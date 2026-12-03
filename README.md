@@ -92,3 +92,10 @@ UV_CACHE_DIR=/tmp/uv-cache uv run bandit -r src/tp_final --confidence-level medi
 UV_CACHE_DIR=/tmp/uv-cache uv run ruff check src tests
 git diff --check
 ```
+
+## Despliegue y recuperación
+
+El procedimiento para desplegar FastAPI sobre PostgreSQL en Supabase, aplicar
+migraciones, verificar la versión, resolver hotfixes y volver a una versión
+anterior está en [docs/plan_despliegue.md](docs/plan_despliegue.md). El
+alojamiento definitivo de FastAPI permanece como decisión pendiente.

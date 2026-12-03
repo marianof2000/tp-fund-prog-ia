@@ -167,3 +167,16 @@ Registrá los intercambios que mejoren las respuestas de la IA mediante un refin
 - **Calidad local.** `bandit -r src/tp_final --confidence-level medium` finalizó sin hallazgos; `ruff check src tests`, la carga sintáctica del YAML y `git diff --check` finalizaron correctamente.
 - **Archivos sensibles.** `.env` real continúa ignorado y no está versionado. `.gitignore` ahora cubre variantes `.env.*` —excepto la plantilla— y archivos `*.key`, `*.pem` y `*.crt`. Entre esos patrones, Git sólo sigue `.env.example`, que contiene marcadores y una advertencia para no versionar valores reales. Las claves visibles en el workflow son deliberadamente efímeras y sólo sirven al contenedor local del runner.
 - **Pendiente remoto.** Falta publicar la rama y observar la primera ejecución real en GitHub Actions, incluida la disponibilidad de la imagen `postgres:17`, la instalación bloqueada por `setup-uv` y ambos checks del runner. No se realizó ningún push en este paso.
+
+## Cierre de la Etapa 13 en GitHub Actions
+
+- **Ejecución remota.** GitHub Actions ejecutó correctamente en `main` los jobs de Pytest con PostgreSQL 17 y Bandit correspondientes al commit `d387de1` (`Automatizar pruebas y análisis estático con GitHub Actions`). Quedó confirmada en el runner la automatización que antes se había simulado localmente.
+- **Resultado.** Ambos controles terminaron con éxito, por lo que la Etapa 13 quedó cerrada con integración, cobertura, RLS y análisis estático activos en cada push.
+- **Mantenimiento pendiente.** El runner mostró advertencias relacionadas con acciones que todavía usan Node.js 20. No bloquearon este workflow, pero se deben revisar y actualizar las versiones de las acciones cuando sus mantenedores publiquen o recomienden un runtime soportado, y volver a comprobar ambos jobs después del cambio.
+
+## Registro de planificación · Etapa 14, despliegue y hotfix
+
+- **Pedido.** Preparar el apartado F de la consigna con entorno, variables, despliegue FastAPI/Supabase, orden y control de migraciones, smoke tests, criterios de avance, hotfix completo y retorno diferenciado de aplicación y base.
+- **Plan.** `docs/plan_despliegue.md` define una promoción por SHA inmutable, secretos externos, conexión TLS con `fastapi_app`, migraciones administrativas en orden 001/003/004/006/007, inventario previo, comprobación posterior de grants/RLS y pruebas de login, catálogo y recomendaciones.
+- **Hotfix y recuperación.** El flujo parte del commit desplegado, reproduce el fallo, agrega una prueba, exige CI verde, identifica el nuevo SHA, redespliega y vuelve a verificar. El rollback de FastAPI reutiliza el artefacto sano anterior sólo si conserva compatibilidad; una migración incompatible requiere corrección hacia adelante, script inverso ensayado o restauración validada de Supabase.
+- **Decisiones pendientes.** Aún se debe elegir el alojamiento de FastAPI y confirmar sus capacidades de releases, tráfico gradual, secretos, logs y health checks, además de RPO, RTO, retención de backups y PITR disponibles en el plan de Supabase. La etapa no ejecutó despliegues ni cambios remotos.
