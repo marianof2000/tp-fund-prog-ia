@@ -170,6 +170,14 @@ class LoanResponse(BaseModel):
     fecha_devolucion: date | None
 
 
+class MemberLoanHistoryItem(BaseModel):
+    id_prestamo: int
+    titulo: str
+    fecha_prestamo: date
+    fecha_vencimiento: date
+    fecha_devolucion: date | None
+
+
 class ActivityReportItem(BaseModel):
     id_libro: int
     titulo: str

@@ -14,7 +14,7 @@ from tp_final.errors import (
 )
 from tp_final.repositories.admin_catalog import AdminCatalogRepository
 from tp_final.repositories.circulation import CirculationRepository
-from tp_final.schemas import LoanCreate, LoanResponse
+from tp_final.schemas import LoanCreate, LoanResponse, MemberLoanHistoryItem
 
 
 class CirculationService:
@@ -78,6 +78,13 @@ class CirculationService:
         except Exception:
             session.rollback()
             raise
+
+    def list_member_loans(
+        self, session: Session, socio_id: int
+    ) -> list[MemberLoanHistoryItem]:
+        """Consultar el historial del socio autenticado (RB-02/RB-04/RB-15)."""
+
+        return self._repository.list_member_loans(session, socio_id)
 
     def return_loan(self, session: Session, loan_id: int) -> LoanResponse:
         try:

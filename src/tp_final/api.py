@@ -70,6 +70,7 @@ from tp_final.schemas import (
     LinkSocioResponse,
     LoanCreate,
     LoanResponse,
+    MemberLoanHistoryItem,
     PhysicalState,
     PublisherCreate,
     PublisherResponse,
@@ -260,6 +261,25 @@ def register_routes(app: FastAPI) -> None:
     ) -> RecommendationResponse:
         return request.app.state.recommendation_service.recommendations(
             session, user
+        )
+
+    @app.get(
+        "/me/prestamos",
+        response_model=list[MemberLoanHistoryItem],
+    )
+    def member_loan_history(
+        request: Request,
+        user: CurrentUser = Depends(require_linked_socio),
+        session: Session = Depends(get_session),
+    ) -> list[MemberLoanHistoryItem]:
+        socio_id = user.id_socio
+        if socio_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="La cuenta no tiene una ficha de socio vinculada",
+            )
+        return request.app.state.circulation_service.list_member_loans(
+            session, socio_id
         )
 
     @app.put(

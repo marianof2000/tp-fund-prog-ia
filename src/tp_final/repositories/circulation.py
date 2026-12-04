@@ -5,8 +5,8 @@ from datetime import date
 from sqlalchemy import Date, cast, func, insert, select, update
 from sqlalchemy.orm import Session
 
-from tp_final.models import Prestamo, Socio
-from tp_final.schemas import LoanResponse
+from tp_final.models import Ejemplar, Libro, Prestamo, Socio
+from tp_final.schemas import LoanResponse, MemberLoanHistoryItem
 
 OPERATIONAL_TIME_ZONE = "America/Argentina/Buenos_Aires"
 
@@ -87,3 +87,31 @@ class CirculationRepository:
             Prestamo.id_prestamo == loan_id
         )
         return session.scalar(statement) is not None
+
+    def list_member_loans(
+        self, session: Session, socio_id: int
+    ) -> list[MemberLoanHistoryItem]:
+        """Listar el historial propio, incluso sobre catálogo inactivo."""
+
+        statement = (
+            select(
+                Prestamo.id_prestamo,
+                Libro.titulo,
+                Prestamo.fecha_prestamo,
+                Prestamo.fecha_vencimiento_actual.label(
+                    "fecha_vencimiento"
+                ),
+                Prestamo.fecha_devolucion,
+            )
+            .join(Ejemplar, Ejemplar.id_ejemplar == Prestamo.id_ejemplar)
+            .join(Libro, Libro.id_libro == Ejemplar.id_libro)
+            .where(Prestamo.id_socio == socio_id)
+            .order_by(
+                Prestamo.fecha_prestamo.desc(),
+                Prestamo.id_prestamo.desc(),
+            )
+        )
+        return [
+            MemberLoanHistoryItem.model_validate(row)
+            for row in session.execute(statement).mappings()
+        ]

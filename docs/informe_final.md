@@ -19,8 +19,8 @@ PostgreSQL en Supabase mediante un rol `fastapi_app` de privilegios mínimos y
 políticas RLS versionadas. La suite ejecuta integración real con PostgreSQL,
 incluidas garantías de concurrencia y aislamiento.
 
-La última ejecución integral local registrada aprobó 60 pruebas sin omisiones
-y alcanzó 91,09 % de cobertura sobre `src/tp_final`. GitHub Actions ejecutó con
+La última ejecución integral local aprobó 62 pruebas sin omisiones y alcanzó
+91,13 % de cobertura sobre `src/tp_final`. GitHub Actions ejecutó con
 éxito Pytest y Bandit en `main` para el commit
 `d387de1100f1cee61c005c0dbec791aae793653d`.
 
@@ -33,7 +33,7 @@ Los estados distinguen **Cumple**, **Cumple con observación**,
 |---|---|---|
 | Proyecto nuevo e independiente | Cumple | Raíz propia, `pyproject.toml`, historial Git y antecedente aislado en `docs/referencias/biblioteca_original.sql`. |
 | Revisión y adaptación del modelo anterior | Cumple | `sql/postgresql/001_esquema_inicial.sql`, decisiones en `docs/postgresql_supabase.md` y esta matriz final. |
-| Alcance y reglas de negocio | Cumple con observación | `docs/reglas_negocio.md` contiene RB-01 a RB-20 y casos de aceptación. RB-02 declara consulta del historial del socio, pero no existe todavía una ruta `/me/prestamos`; requiere implementación o confirmación de exclusión. |
+| Alcance y reglas de negocio | Cumple | `docs/reglas_negocio.md` contiene RB-01 a RB-20 y casos de aceptación. `GET /me/prestamos` cierra RB-02/RB-04 con historial propio y preserva las filas dadas de baja según RB-15. |
 | Arquitectura C4 en Mermaid | Cumple | Contexto y contenedores en `docs/arquitectura.md`; entregable de nivel 2 en `docs/arquitectura.mmd`. |
 | Código modular | Cumple con observación | Presentación y composición en `api.py`, servicios en `src/tp_final/services/` y persistencia en `src/tp_final/repositories/`. Los contratos, modelos, seguridad y configuración están separados; las rutas permanecen centralizadas en un `api.py` extenso, una mejora de mantenibilidad no bloqueante. |
 | Modelo relacional con `users` y al menos tres tablas | Cumple | 001 crea once tablas relacionadas, incluida `users`; 007 agrega `socio_autor_favorito`. SQLAlchemy las representa en `models.py`. |
@@ -42,7 +42,7 @@ Los estados distinguen **Cumple**, **Cumple con observación**,
 | Rol de aplicación y RLS | Cumple | 003 crea o valida `fastapi_app`; 004/006/007 limitan columnas y políticas. `test_rls_role.py` y pruebas de favoritos verifican rol, permisos y aislamiento. |
 | PostgreSQL en la nube | Cumple | Supabase y esquema `biblioteca` documentados en `docs/postgresql_supabase.md`; bitácora registra migraciones y pruebas manuales de catálogo, circulación e informe. |
 | Conexión desde equipo local | Cumple | Procedimiento DBeaver/TLS en `docs/postgresql_supabase.md`; bitácora registra verificaciones directas de `is_active`, `deleted_at`, préstamos e informe en Supabase. |
-| Conexión desde Google Colab | Documentado, no ejecutado | `docs/postgresql_supabase.md` incluye secretos, CA, Session pooler y código Psycopg. No se encontró en la bitácora un resultado de ejecución desde Colab; falta correrlo y registrar la salida. |
+| Conexión desde Google Colab | Cumple | Con el commit `2c22e399ef7d0d843b740a05016a1bfe1dd1567c`, FastAPI se conectó a Supabase mediante `fastapi_app`; `POST /login` y `GET /catalogo` respondieron `200`. El procedimiento reproducible está en `docs/postgresql_supabase.md`. |
 | Variables de entorno y secretos fuera del código | Cumple | `src/tp_final/config.py`, `.env.example` y `.gitignore`. `.env`, claves y certificados no están versionados. |
 | Plan previo de autenticación | Cumple | `docs/plan_autenticacion.md` precede a la implementación y registra contratos, Argon2id, JWT, permisos, RLS y pruebas. |
 | Registro, login, JWT y rutas privadas | Cumple | `POST /register`, `POST /login`, `HTTPBearer`, `get_current_user`, Argon2id, HS256 y 30 minutos en `api.py`, `dependencies.py` y `security.py`; pruebas en `test_auth_api.py`. |
@@ -52,15 +52,15 @@ Los estados distinguen **Cumple**, **Cumple con observación**,
 | Consulta analítica parametrizada con `JOIN` y `GROUP BY` | Cumple | `GET /admin/informes/actividad` y `repositories/reports.py`; fechas enlazadas, agrupación por libro y pruebas de extremos, historial, orden y permisos. |
 | Plan previo de nueva funcionalidad | Cumple | `docs/plan_recomendaciones.md` define favoritos, RLS, recomendaciones, casos vacíos y pruebas antes de implementar. |
 | Nueva funcionalidad implementada | Cumple con observación | 007, rutas `/autores`, `/me/autores-favoritos` y `/me/recomendaciones`, aislamiento por `set_config(..., true)` y ocho pruebas específicas. El recorrido manual de estas rutas contra Supabase quedó pendiente en la bitácora. |
-| Pytest, fixtures y mocks | Cumple | `tests/conftest.py` prepara PostgreSQL; ocho módulos cubren autenticación, permisos, catálogo, circulación, informe, recomendaciones y RLS. `monkeypatch` aísla una carrera controlada y PostgreSQL real conserva RLS/concurrencia. |
-| Cobertura mínima de 80 % | Cumple | Etapa 13: 60 pasaron, 0 fallaron, 0 omitidas y 91,09 %. El workflow usa `--cov-fail-under=80`. |
+| Pytest, fixtures y mocks | Cumple | `tests/conftest.py` prepara PostgreSQL; nueve módulos cubren autenticación, permisos, catálogo, circulación, historial propio, informe, recomendaciones y RLS. `monkeypatch` aísla una carrera controlada y PostgreSQL real conserva RLS/concurrencia. |
+| Cobertura mínima de 80 % | Cumple | Ejecución local final: 62 pasaron, 0 fallaron, 0 omitidas y 91,13 %. El workflow usa `--cov-fail-under=80`. |
 | GitHub Actions con Pytest y Bandit en cada push | Cumple | `.github/workflows/ci.yml`; ejecución pública `47160834313` finalizada con `success` sobre `d387de1`. Advertencias de Node.js 20 quedan como mantenimiento. |
 | `AGENT.md` e instrucciones operativas | Cumple | `AGENT.md` documenta el agente solicitado y remite a `AGENTS.md`, que define contexto, arquitectura, seguridad y verificación. |
 | Al menos dos skills locales | Cumple | `.agents/skills/revisar-modelo-biblioteca/SKILL.md` y `.agents/skills/verificar-pruebas-biblioteca/SKILL.md`; uso explicado en `docs/flujo_ia.md`. |
 | Bitácora de IA con tres prompts refinados | Cumple | Los Casos 1–3 de `docs/bitacora_prompts.md` separan prompt original, problema, refinamiento, cambio, evidencia y verificación posterior. |
 | README de instalación y ejecución | Cumple | `README.md` incluye configuración, cadena SQL, suite local, CI, despliegue y enlaces de documentación. |
 | Plan de despliegue y hotfix | Cumple como plan | `docs/plan_despliegue.md` cubre entorno, secretos, migraciones, smoke tests, hotfix, rollback de aplicación y recuperación de base. No se eligió alojamiento ni se ejecutó un despliegue. |
-| Repositorio público | Cumple con publicación pendiente | El 03/12/2026 la página respondió HTTP 200 sin autenticación y la API de GitHub informó `private: false`, `visibility: public`. La rama remota `main` ya incluye `2c22e39`; este informe y los ajustes de Etapa 15 aún deben publicarse. |
+| Repositorio público | Cumple con publicación pendiente | El 03/12/2026 la página respondió HTTP 200 sin autenticación y la API de GitHub informó `private: false`, `visibility: public`. La rama remota `main` incluye `b9d75b5`; la implementación de este cierre funcional aún debe publicarse. |
 | Informe final y conclusión | Cumple localmente | Este documento reúne desarrollo, decisiones, IA, resultados, limitaciones, enlace y conclusión; queda pendiente incluirlo en el remoto. |
 
 ## Desarrollo realizado
@@ -102,6 +102,12 @@ Préstamo y devolución toman el bibliotecario de la sesión y la fecha operativ
 de `America/Argentina/Buenos_Aires`. La devolución actualiza sólo pendientes.
 Las pruebas concurrentes validan un ganador en préstamos o devoluciones
 simultáneos y estados finales consistentes al competir con una baja.
+
+El socio autenticado consulta `GET /me/prestamos` mediante el vínculo vigente
+de su cuenta. Persistencia filtra obligatoriamente por `id_socio`, incluye
+préstamos pendientes y devueltos y no descarta libros o ejemplares inactivos.
+El historial muestra título, fecha de préstamo, vencimiento actual y devolución,
+ordenado por fecha e ID descendentes (RB-02, RB-04 y RB-15).
 
 ### Informe y recomendaciones
 
@@ -155,7 +161,9 @@ confirmar con el docente.
   3;
 - circulación comprobada en Supabase con socio 4 y posterior informe por
   fecha;
-- 60 pruebas locales aprobadas, ninguna omitida, cobertura 91,09 %;
+- acceso desde Colab comprobado contra Supabase con `fastapi_app`: login y
+  catálogo autenticado respondieron `200` sobre el commit `2c22e399…`;
+- 62 pruebas locales aprobadas, ninguna omitida, cobertura 91,13 %;
 - concurrencia, RLS y reutilización de conexiones probadas con PostgreSQL real;
 - Ruff y `git diff --check` sin errores en sus respectivas etapas;
 - GitHub Actions público completado con éxito para Pytest y Bandit en
@@ -166,32 +174,26 @@ confirmar con el docente.
 | Tema | Documentado | Ejecutado y comprobado |
 |---|---|---|
 | Autenticación | Plan de contratos, seguridad, RLS y pruebas | Implementación, suite y flujo de `login.html`. |
-| Catálogo y circulación | Planes de rutas, transacciones, permisos y concurrencia | API, migraciones, pruebas locales y recorridos manuales parciales en Supabase. |
+| Catálogo y circulación | Planes de rutas, transacciones, permisos y concurrencia | API, historial propio, migraciones, pruebas locales y recorridos manuales parciales en Supabase. |
 | Recomendaciones | Plan, migración RLS y flujo Swagger | Implementación y pruebas HTTP locales; falta el recorrido manual final en Supabase. |
 | Conexión local a Supabase | DBeaver, Session pooler y TLS | Verificaciones manuales registradas. |
-| Conexión desde Colab | Código y secretos documentados | No hay ejecución registrada. |
+| Conexión desde Colab | Código y secretos documentados | Ejecución confirmada sobre `2c22e399…`: `POST /login` y `GET /catalogo` devolvieron `200` contra Supabase con `fastapi_app`. |
 | CI | Workflow reproducible | Ejecución exitosa en GitHub Actions para `d387de1`. |
 | Despliegue y hotfix | Plan completo, smoke tests y recuperación | No se eligió alojamiento ni se desplegó FastAPI. |
 
 ## Limitaciones y pendientes
 
-1. **Publicar el cierre.** `origin/main` ya contiene `2c22e39`, pero todavía no
-   incluye los cambios de Etapa 15. Se deben revisar, confirmar y enviar antes
-   de entregar; el nuevo push debe volver a dejar Pytest y Bandit verdes.
-2. **Colab.** Ejecutar el bloque de `docs/postgresql_supabase.md` y registrar
-   la conexión exitosa sin revelar secretos.
-3. **Historial del socio.** Confirmar si RB-02 forma parte del alcance exigido.
-   Si corresponde, implementar `GET /me/prestamos` obteniendo el socio desde el
-   JWT, con RLS/pruebas de aislamiento; si no, ajustar la regla y el alcance con
-   aprobación humana.
-4. **Recomendaciones remotas.** Completar y registrar el recorrido Swagger con
+1. **Publicar el cierre.** `origin/main` ya contiene `b9d75b5`, pero todavía no
+   incluye este cierre funcional. Se debe revisar, confirmar y enviar antes de
+   entregar; el nuevo push debe volver a dejar Pytest y Bandit verdes.
+2. **Recomendaciones remotas.** Completar y registrar el recorrido Swagger con
    el socio 4 contra Supabase.
-5. **Despliegue.** Elegir alojamiento y completar salud, logs, límites de
+3. **Despliegue.** Elegir alojamiento y completar salud, logs, límites de
    conexión, RTO/RPO y capacidades de rollback. El apartado solicitado es un
    plan, no evidencia de un despliegue real.
-6. **Mantenimiento de CI.** Actualizar las acciones que generaron advertencias
+4. **Mantenimiento de CI.** Actualizar las acciones que generaron advertencias
    de Node.js 20 cuando exista una versión recomendada y volver a verificar.
-7. **Mantenibilidad.** Separar las rutas de `api.py` en routers por dominio es
+5. **Mantenibilidad.** Separar las rutas de `api.py` en routers por dominio es
    una mejora futura; las capas de negocio y persistencia ya están separadas.
 
 ## Conclusión
@@ -203,10 +205,7 @@ pruebas por encima del 80 %, automatización pública y planes operativos. La
 evidencia más fuerte es reproducible: migraciones versionadas, pruebas con el
 rol real, casos concurrentes y CI exitoso.
 
-La entrega queda lista para revisión, pero no debe declararse cerrada sin
-publicar este informe y resolver o aceptar explícitamente los pendientes de
-Colab e historial del socio. El despliegue real no se presenta como ejecutado:
-se entrega el plan solicitado, con sus decisiones todavía abiertas claramente
-señaladas.
-
-Se verificó la aplicación desde Google Colab en el commit <2c22e399ef7d0d843b740a05016a1bfe1dd1567c>. FastAPI se conectó a Supabase con el rol fastapi_app. El login y la consulta autenticada del catálogo devolvieron HTTP 200, y el catálogo incluyó el libro de prueba.
+La entrega queda lista para revisión funcional: Colab y el historial propio ya
+tienen evidencia y pruebas. Resta publicar este cierre y volver a observar CI.
+El despliegue real no se presenta como ejecutado: se entrega el plan solicitado,
+con la elección de alojamiento todavía abierta y claramente señalada.
