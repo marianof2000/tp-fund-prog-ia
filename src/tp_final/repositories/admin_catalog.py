@@ -29,6 +29,12 @@ from tp_final.schemas import (
 
 
 def _contains(value: str) -> str:
+    """Escapar un fragmento para ``ILIKE``.
+
+    Precondiciones: ``value`` es una cadena.
+    Postcondiciones: devuelve un patrón literal rodeado por ``%``.
+    """
+
     escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
 
@@ -37,6 +43,12 @@ class AdminCatalogRepository:
     """Consultas SQLAlchemy compatibles con los grants de la migración 004."""
 
     def add_author(self, session: Session, body: AuthorCreate) -> AuthorResponse:
+        """Insertar un autor.
+
+        Precondiciones: sesión activa y cuerpo validado.
+        Postcondiciones: devuelve el autor generado sin confirmar.
+        """
+
         statement = (
             insert(Autor)
             .values(nombre=body.nombre, apellido=body.apellido)
@@ -47,6 +59,12 @@ class AdminCatalogRepository:
     def list_authors(
         self, session: Session, query: str | None, limit: int, offset: int
     ) -> list[AuthorResponse]:
+        """Buscar autores con paginación.
+
+        Precondiciones: límite y desplazamiento no negativos.
+        Postcondiciones: devuelve autores ordenados sin modificar datos.
+        """
+
         statement = select(Autor).order_by(
             Autor.apellido, Autor.nombre, Autor.id_autor
         )
@@ -67,6 +85,12 @@ class AdminCatalogRepository:
     def add_publisher(
         self, session: Session, body: PublisherCreate
     ) -> PublisherResponse:
+        """Insertar una editorial.
+
+        Precondiciones: sesión activa y cuerpo validado.
+        Postcondiciones: devuelve la editorial generada sin confirmar.
+        """
+
         statement = (
             insert(Editorial)
             .values(nombre=body.nombre)
@@ -79,6 +103,12 @@ class AdminCatalogRepository:
     def list_publishers(
         self, session: Session, query: str | None, limit: int, offset: int
     ) -> list[PublisherResponse]:
+        """Buscar editoriales con paginación.
+
+        Precondiciones: límite y desplazamiento no negativos.
+        Postcondiciones: devuelve editoriales ordenadas sin modificar datos.
+        """
+
         statement = select(Editorial).order_by(
             Editorial.nombre, Editorial.id_editorial
         )
@@ -93,6 +123,12 @@ class AdminCatalogRepository:
         ]
 
     def publisher_exists(self, session: Session, publisher_id: int) -> bool:
+        """Comprobar una editorial.
+
+        Precondiciones: sesión activa e ID positivo.
+        Postcondiciones: devuelve existencia sin modificar datos.
+        """
+
         statement = select(func.count()).select_from(Editorial).where(
             Editorial.id_editorial == publisher_id
         )
@@ -101,10 +137,22 @@ class AdminCatalogRepository:
     def existing_author_ids(
         self, session: Session, author_ids: Sequence[int]
     ) -> set[int]:
+        """Resolver los IDs de autores existentes.
+
+        Precondiciones: IDs positivos y sesión activa.
+        Postcondiciones: devuelve el subconjunto existente sin duplicados.
+        """
+
         statement = select(Autor.id_autor).where(Autor.id_autor.in_(author_ids))
         return set(session.scalars(statement))
 
     def add_book(self, session: Session, body: BookWrite) -> int:
+        """Insertar los datos principales de un libro.
+
+        Precondiciones: referencias validadas y cuerpo normalizado.
+        Postcondiciones: devuelve el ID generado sin confirmar.
+        """
+
         statement = (
             insert(Libro)
             .values(
@@ -118,6 +166,12 @@ class AdminCatalogRepository:
         return session.scalar(statement)
 
     def book_for_update(self, session: Session, book_id: int) -> int | None:
+        """Bloquear un libro para escritura.
+
+        Precondiciones: transacción activa e ID positivo.
+        Postcondiciones: devuelve el ID bloqueado o ``None``.
+        """
+
         statement = (
             select(Libro.id_libro)
             .where(Libro.id_libro == book_id)
@@ -126,6 +180,12 @@ class AdminCatalogRepository:
         return session.scalar(statement)
 
     def update_book(self, session: Session, book_id: int, body: BookWrite) -> None:
+        """Actualizar los datos principales de un libro.
+
+        Precondiciones: libro bloqueado y cuerpo validado.
+        Postcondiciones: deja la actualización pendiente sin confirmar.
+        """
+
         session.execute(
             update(Libro)
             .where(Libro.id_libro == book_id)
@@ -140,6 +200,12 @@ class AdminCatalogRepository:
     def add_author_links(
         self, session: Session, book_id: int, author_ids: Sequence[int]
     ) -> None:
+        """Insertar autorías ordenadas.
+
+        Precondiciones: libro y autores existen; la lista es única y no vacía.
+        Postcondiciones: crea posiciones desde uno, sin confirmar.
+        """
+
         session.execute(
             insert(LibroAutor),
             [
@@ -155,6 +221,12 @@ class AdminCatalogRepository:
     def replace_author_links(
         self, session: Session, book_id: int, author_ids: Sequence[int]
     ) -> None:
+        """Reemplazar todas las autorías de un libro.
+
+        Precondiciones: libro bloqueado y autores validados.
+        Postcondiciones: deja sólo las asociaciones nuevas, sin confirmar.
+        """
+
         session.execute(delete(LibroAutor).where(LibroAutor.id_libro == book_id))
         self.add_author_links(session, book_id, author_ids)
 
@@ -169,6 +241,12 @@ class AdminCatalogRepository:
         limit: int,
         offset: int,
     ) -> list[int]:
+        """Listar IDs de libros según filtros.
+
+        Precondiciones: filtros y paginación ya fueron validados.
+        Postcondiciones: devuelve IDs ordenados sin modificar datos.
+        """
+
         statement = select(Libro.id_libro).order_by(Libro.titulo, Libro.id_libro)
         if is_active is not None:
             statement = statement.where(Libro.is_active == is_active)
@@ -183,6 +261,12 @@ class AdminCatalogRepository:
         return list(session.scalars(statement.limit(limit).offset(offset)))
 
     def book_detail(self, session: Session, book_id: int) -> BookResponse | None:
+        """Construir el detalle completo de un libro.
+
+        Precondiciones: sesión activa e ID positivo.
+        Postcondiciones: devuelve libro con autorías o ``None``.
+        """
+
         statement = (
             select(
                 Libro.id_libro,
@@ -232,6 +316,12 @@ class AdminCatalogRepository:
     def book_activity_for_update(
         self, session: Session, book_id: int
     ) -> bool | None:
+        """Bloquear un libro y leer su actividad.
+
+        Precondiciones: transacción activa e ID positivo.
+        Postcondiciones: devuelve actividad o ``None`` manteniendo el lock.
+        """
+
         statement = (
             select(Libro.is_active)
             .where(Libro.id_libro == book_id)
@@ -241,6 +331,12 @@ class AdminCatalogRepository:
         return None if row is None else row.is_active
 
     def lock_book_inventory(self, session: Session, book_id: int) -> list[int]:
+        """Bloquear los ejemplares de un libro en orden estable.
+
+        Precondiciones: el libro ya fue bloqueado.
+        Postcondiciones: devuelve IDs ascendentes manteniendo sus locks.
+        """
+
         statement = (
             select(Ejemplar.id_ejemplar)
             .where(Ejemplar.id_libro == book_id)
@@ -252,6 +348,12 @@ class AdminCatalogRepository:
     def has_pending_loans(
         self, session: Session, inventory_ids: Sequence[int]
     ) -> bool:
+        """Comprobar préstamos pendientes de varios ejemplares.
+
+        Precondiciones: sesión activa e IDs previamente bloqueados.
+        Postcondiciones: devuelve si existe al menos un préstamo abierto.
+        """
+
         if not inventory_ids:
             return False
         statement = select(
@@ -263,6 +365,12 @@ class AdminCatalogRepository:
         return session.scalar(statement) is True
 
     def deactivate_book(self, session: Session, book_id: int) -> None:
+        """Aplicar baja lógica al libro.
+
+        Precondiciones: libro bloqueado y sin préstamos pendientes.
+        Postcondiciones: actualiza juntos actividad y fecha, sin confirmar.
+        """
+
         session.execute(
             update(Libro)
             .where(Libro.id_libro == book_id, Libro.is_active.is_(True))
@@ -270,6 +378,12 @@ class AdminCatalogRepository:
         )
 
     def restore_book(self, session: Session, book_id: int) -> None:
+        """Restaurar lógicamente un libro.
+
+        Precondiciones: libro bloqueado y existente.
+        Postcondiciones: activa y limpia ``deleted_at``, sin confirmar.
+        """
+
         session.execute(
             update(Libro)
             .where(Libro.id_libro == book_id, Libro.is_active.is_(False))
@@ -279,6 +393,12 @@ class AdminCatalogRepository:
     def add_inventory(
         self, session: Session, book_id: int, body: InventoryWrite
     ) -> int:
+        """Insertar un ejemplar para un libro.
+
+        Precondiciones: libro activo y cuerpo validado.
+        Postcondiciones: devuelve el ID generado sin confirmar.
+        """
+
         statement = (
             insert(Ejemplar)
             .values(
@@ -294,6 +414,12 @@ class AdminCatalogRepository:
     def inventory_book_id(
         self, session: Session, inventory_id: int
     ) -> int | None:
+        """Resolver el libro de un ejemplar.
+
+        Precondiciones: sesión activa e ID positivo.
+        Postcondiciones: devuelve el ID del libro o ``None``.
+        """
+
         return session.scalar(
             select(Ejemplar.id_libro).where(Ejemplar.id_ejemplar == inventory_id)
         )
@@ -301,6 +427,12 @@ class AdminCatalogRepository:
     def inventory_for_update(
         self, session: Session, inventory_id: int
     ) -> Ejemplar | None:
+        """Bloquear un ejemplar para escritura.
+
+        Precondiciones: su libro se bloqueó primero.
+        Postcondiciones: devuelve el ejemplar bloqueado o ``None``.
+        """
+
         statement = (
             select(Ejemplar)
             .where(Ejemplar.id_ejemplar == inventory_id)
@@ -311,6 +443,12 @@ class AdminCatalogRepository:
     def update_inventory(
         self, session: Session, inventory_id: int, body: InventoryWrite
     ) -> None:
+        """Actualizar los campos mutables de un ejemplar.
+
+        Precondiciones: ejemplar bloqueado y cuerpo validado.
+        Postcondiciones: conserva ``id_libro`` y no confirma la transacción.
+        """
+
         session.execute(
             update(Ejemplar)
             .where(Ejemplar.id_ejemplar == inventory_id)
@@ -322,6 +460,12 @@ class AdminCatalogRepository:
         )
 
     def deactivate_inventory(self, session: Session, inventory_id: int) -> None:
+        """Aplicar baja lógica a un ejemplar.
+
+        Precondiciones: ejemplar bloqueado y sin préstamo pendiente.
+        Postcondiciones: actualiza actividad y fecha juntas, sin confirmar.
+        """
+
         session.execute(
             update(Ejemplar)
             .where(
@@ -332,6 +476,12 @@ class AdminCatalogRepository:
         )
 
     def restore_inventory(self, session: Session, inventory_id: int) -> None:
+        """Restaurar lógicamente un ejemplar.
+
+        Precondiciones: ejemplar bloqueado y libro activo.
+        Postcondiciones: activa y limpia ``deleted_at``, sin confirmar.
+        """
+
         session.execute(
             update(Ejemplar)
             .where(
@@ -352,6 +502,12 @@ class AdminCatalogRepository:
         limit: int,
         offset: int,
     ) -> list[int]:
+        """Listar IDs de ejemplares según filtros.
+
+        Precondiciones: filtros y paginación validados.
+        Postcondiciones: devuelve IDs ordenados sin modificar datos.
+        """
+
         statement = select(Ejemplar.id_ejemplar).order_by(
             Ejemplar.codigo_inventario, Ejemplar.id_ejemplar
         )
@@ -370,6 +526,12 @@ class AdminCatalogRepository:
     def inventory_detail(
         self, session: Session, inventory_id: int
     ) -> InventoryResponse | None:
+        """Construir el detalle de un ejemplar y su libro.
+
+        Precondiciones: sesión activa e ID positivo.
+        Postcondiciones: devuelve el detalle o ``None``.
+        """
+
         statement = (
             select(
                 Ejemplar.id_ejemplar,

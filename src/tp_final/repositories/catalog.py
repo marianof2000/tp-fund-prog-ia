@@ -41,5 +41,11 @@ class CatalogRepository:
     """Recuperar libros activos y su disponibilidad actual."""
 
     def list_active(self, session: Session) -> list[CatalogItem]:
+        """Listar el catálogo público autenticado.
+
+        Precondiciones: sesión activa con permiso de lectura.
+        Postcondiciones: devuelve libros activos y disponibilidad actual.
+        """
+
         rows = session.execute(CATALOG_QUERY).mappings()
         return [CatalogItem.model_validate(row) for row in rows]

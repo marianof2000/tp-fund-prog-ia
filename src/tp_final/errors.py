@@ -37,6 +37,12 @@ class AuthorsNotFoundError(ApplicationError):
     """Uno o más autores indicados no existen."""
 
     def __init__(self, author_ids: list[int]) -> None:
+        """Construir el error con los autores faltantes.
+
+        Precondiciones: ``author_ids`` contiene IDs no resueltos.
+        Postcondiciones: conserva los IDs y un mensaje descriptivo.
+        """
+
         self.author_ids = author_ids
         super().__init__(f"Autores inexistentes: {author_ids}")
 

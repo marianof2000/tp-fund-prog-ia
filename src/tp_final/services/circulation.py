@@ -25,6 +25,11 @@ class CirculationService:
         repository: CirculationRepository,
         catalog_repository: AdminCatalogRepository,
     ) -> None:
+        """Inicializar el servicio de circulación.
+
+        Precondiciones: ambos repositorios implementan sus contratos de persistencia.
+        Postcondiciones: el servicio conserva las dependencias recibidas.
+        """
         self._repository = repository
         self._catalog_repository = catalog_repository
 
@@ -34,6 +39,11 @@ class CirculationService:
         body: LoanCreate,
         librarian_id: int,
     ) -> LoanResponse:
+        """Registrar un préstamo pendiente (RB-07 y RB-11 a RB-14).
+
+        Precondiciones: socio, ejemplar y bibliotecario fueron identificados.
+        Postcondiciones: confirma un único préstamo disponible o revierte el cambio.
+        """
         try:
             if not self._repository.socio_exists(session, body.id_socio):
                 raise SocioNotFoundError
@@ -82,11 +92,20 @@ class CirculationService:
     def list_member_loans(
         self, session: Session, socio_id: int
     ) -> list[MemberLoanHistoryItem]:
-        """Consultar el historial del socio autenticado (RB-02/RB-04/RB-15)."""
+        """Consultar el historial del socio autenticado (RB-02/RB-04/RB-15).
+
+        Precondiciones: ``socio_id`` proviene del vínculo vigente de la cuenta.
+        Postcondiciones: devuelve solo préstamos del socio sin modificar la base.
+        """
 
         return self._repository.list_member_loans(session, socio_id)
 
     def return_loan(self, session: Session, loan_id: int) -> LoanResponse:
+        """Registrar la devolución única de un préstamo.
+
+        Precondiciones: ``loan_id`` es un identificador validado.
+        Postcondiciones: confirma la primera devolución o informa 404/409 y revierte.
+        """
         try:
             inventory_id = self._repository.loan_inventory_id(session, loan_id)
             if inventory_id is None:
@@ -113,6 +132,11 @@ class CirculationService:
             raise
 
     def _inventory_book_id(self, session: Session, inventory_id: int) -> int:
+        """Exigir el libro asociado a un ejemplar.
+
+        Precondiciones: ``inventory_id`` identifica potencialmente un ejemplar.
+        Postcondiciones: devuelve ``id_libro`` o eleva ``InventoryNotFoundError``.
+        """
         book_id = self._catalog_repository.inventory_book_id(
             session, inventory_id
         )
@@ -122,5 +146,10 @@ class CirculationService:
 
 
 def _constraint_name(error: IntegrityError) -> str | None:
+    """Extraer el nombre de una restricción PostgreSQL.
+
+    Precondiciones: ``error`` proviene de una operación de integridad.
+    Postcondiciones: devuelve el nombre informado o ``None`` si no está disponible.
+    """
     diagnostic = getattr(error.orig, "diag", None)
     return getattr(diagnostic, "constraint_name", None)

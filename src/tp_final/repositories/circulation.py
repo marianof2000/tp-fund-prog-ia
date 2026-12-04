@@ -4,6 +4,7 @@ from datetime import date
 
 from sqlalchemy import Date, cast, func, insert, select, update
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from tp_final.models import Ejemplar, Libro, Prestamo, Socio
 from tp_final.schemas import LoanResponse, MemberLoanHistoryItem
@@ -11,7 +12,13 @@ from tp_final.schemas import LoanResponse, MemberLoanHistoryItem
 OPERATIONAL_TIME_ZONE = "America/Argentina/Buenos_Aires"
 
 
-def _operational_date():
+def _operational_date() -> ColumnElement[date]:
+    """Construir la expresión SQL de fecha operativa.
+
+    Precondiciones: PostgreSQL admite ``timezone`` y ``CURRENT_TIMESTAMP``.
+    Postcondiciones: devuelve una expresión SQL tipada como fecha.
+    """
+
     return cast(
         func.timezone(OPERATIONAL_TIME_ZONE, func.current_timestamp()),
         Date,
@@ -22,12 +29,24 @@ class CirculationRepository:
     """Ejecutar escrituras compatibles con los grants y RLS de 006."""
 
     def socio_exists(self, session: Session, socio_id: int) -> bool:
+        """Comprobar la ficha de socio.
+
+        Precondiciones: sesión activa e ID positivo.
+        Postcondiciones: devuelve existencia sin modificar datos.
+        """
+
         statement = select(Socio.id_persona).where(
             Socio.id_persona == socio_id
         )
         return session.scalar(statement) is not None
 
     def operational_date(self, session: Session) -> date:
+        """Obtener la fecha operativa desde PostgreSQL.
+
+        Precondiciones: sesión activa y zona horaria disponible.
+        Postcondiciones: devuelve ``date`` o lanza ``RuntimeError``.
+        """
+
         value = session.scalar(select(_operational_date()))
         if not isinstance(value, date):
             raise RuntimeError("PostgreSQL no devolvió la fecha operativa")
@@ -42,6 +61,12 @@ class CirculationRepository:
         librarian_id: int,
         due_date: date,
     ) -> LoanResponse:
+        """Insertar un préstamo pendiente.
+
+        Precondiciones: validaciones y locks de RB-11/RB-13 satisfechos.
+        Postcondiciones: devuelve la fila insertada sin confirmar.
+        """
+
         statement = (
             insert(Prestamo)
             .values(
@@ -60,6 +85,12 @@ class CirculationRepository:
     def loan_inventory_id(
         self, session: Session, loan_id: int
     ) -> int | None:
+        """Resolver el ejemplar asociado a un préstamo.
+
+        Precondiciones: sesión activa e ID positivo.
+        Postcondiciones: devuelve el ID del ejemplar o ``None``.
+        """
+
         statement = select(Prestamo.id_ejemplar).where(
             Prestamo.id_prestamo == loan_id
         )
@@ -68,6 +99,12 @@ class CirculationRepository:
     def return_pending_loan(
         self, session: Session, loan_id: int
     ) -> LoanResponse | None:
+        """Cerrar condicionalmente un préstamo pendiente.
+
+        Precondiciones: libro y ejemplar están bloqueados en orden.
+        Postcondiciones: devuelve la fila modificada o ``None``.
+        """
+
         statement = (
             update(Prestamo)
             .where(
@@ -83,6 +120,12 @@ class CirculationRepository:
         return LoanResponse.model_validate(row._mapping)
 
     def loan_exists(self, session: Session, loan_id: int) -> bool:
+        """Comprobar un préstamo sin bloqueo.
+
+        Precondiciones: sesión activa e ID positivo.
+        Postcondiciones: devuelve existencia aun si ya fue devuelto.
+        """
+
         statement = select(Prestamo.id_prestamo).where(
             Prestamo.id_prestamo == loan_id
         )
@@ -91,7 +134,11 @@ class CirculationRepository:
     def list_member_loans(
         self, session: Session, socio_id: int
     ) -> list[MemberLoanHistoryItem]:
-        """Listar el historial propio, incluso sobre catálogo inactivo."""
+        """Listar el historial propio, incluso sobre catálogo inactivo.
+
+        Precondiciones: ``socio_id`` proviene de la cuenta autenticada.
+        Postcondiciones: devuelve sólo sus préstamos en orden descendente.
+        """
 
         statement = (
             select(

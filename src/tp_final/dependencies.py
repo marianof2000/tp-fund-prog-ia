@@ -20,7 +20,11 @@ bearer_scheme = HTTPBearer(
 
 
 def get_session(request: Request) -> Iterator[Session]:
-    """Abrir una sesión por solicitud."""
+    """Abrir una sesión por solicitud.
+
+    Precondiciones: la aplicación contiene ``state.session_factory``.
+    Postcondiciones: entrega una sesión con zona operativa y luego la cierra.
+    """
 
     with request.app.state.session_factory() as session:
         session.execute(
@@ -34,7 +38,11 @@ def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     session: Session = Depends(get_session),
 ) -> CurrentUser:
-    """Validar el JWT y releer los vínculos vigentes en PostgreSQL."""
+    """Validar el JWT y releer los vínculos vigentes en PostgreSQL.
+
+    Precondiciones: existe una sesión y se recibe un Bearer potencial.
+    Postcondiciones: devuelve la cuenta vigente o responde ``401``.
+    """
 
     unauthorized = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -56,7 +64,11 @@ def get_current_user(
 def require_linked_socio(
     user: CurrentUser = Depends(get_current_user),
 ) -> CurrentUser:
-    """Exigir una ficha de socio vinculada actualmente (RB-02 y RB-04)."""
+    """Exigir una ficha de socio vinculada actualmente (RB-02 y RB-04).
+
+    Precondiciones: ``user`` fue autenticado por ``get_current_user``.
+    Postcondiciones: devuelve el usuario con socio o responde ``403``.
+    """
 
     if user.id_socio is None:
         raise HTTPException(
@@ -69,7 +81,11 @@ def require_linked_socio(
 def require_bibliotecario(
     user: CurrentUser = Depends(get_current_user),
 ) -> CurrentUser:
-    """Exigir un bibliotecario vinculado actualmente (RB-03)."""
+    """Exigir un bibliotecario vinculado actualmente (RB-03).
+
+    Precondiciones: ``user`` fue autenticado por ``get_current_user``.
+    Postcondiciones: devuelve el usuario bibliotecario o responde ``403``.
+    """
 
     if user.id_bibliotecario is None:
         raise HTTPException(

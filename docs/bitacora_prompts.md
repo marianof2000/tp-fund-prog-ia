@@ -205,3 +205,26 @@ Registrá los intercambios que mejoren las respuestas de la IA mediante un refin
 - **Publicación verificada.** La API pública de GitHub confirmó el commit `e9d8d6634e7403197ef7d3fcac9301b048debbd4` en `main`, con el mensaje `feat: agregar historial de préstamos del socio autenticado`. Ese commit incorpora la ruta, sus pruebas y el cierre funcional anterior.
 - **Actions del mismo SHA.** La consulta pública de corridas filtrada por ese SHA devolvió cero resultados. Por lo tanto, no existe un enlace directo verificable ni se atribuyen resultados remotos de Pytest o Bandit a `e9d8d663…`. La corrida exitosa inmediatamente anterior pertenece a `b9d75b5dc276997389113775029ac2bf0b81bae2` y no reemplaza esa evidencia faltante.
 - **Documentación de entrega.** Se contrastaron el README, `.env.example`, `src/tp_final/config.py`, `pyproject.toml`, `.python-version`, la cadena SQL y el punto de entrada. El README ahora incluye el recorrido desde un clon nuevo y enlaces relativos al informe, al diagrama Mermaid, a la bitácora y al plan de despliegue/hotfix/rollback.
+
+## Revisión de type hints y contratos de funciones
+
+- **Pedido.** Revisar todas las funciones de la aplicación Python y completar
+  sus anotaciones de tipos y sus contratos con precondiciones y
+  postcondiciones, sin alterar las reglas funcionales ya validadas.
+- **Alcance y reglas.** Se auditó `src/tp_final` completo. Los contratos
+  describen las validaciones, efectos transaccionales, aislamiento RLS y
+  resultados de las funciones que implementan RB-01 a RB-20. Los casos de
+  prueba se conservaron como especificaciones ejecutables y no se modificó su
+  comportamiento.
+- **Resultado.** Las 155 funciones y métodos de producción tienen anotaciones
+  en todos sus parámetros y retornos, además de docstrings con secciones
+  explícitas `Precondiciones:` y `Postcondiciones:`. Se completó el único tipo
+  ausente: la expresión SQL de fecha operativa de circulación ahora retorna
+  `ColumnElement[date]`.
+- **Verificación.** Un análisis AST local informó cero funciones incompletas en
+  `src/tp_final`; `ruff check src tests`, la compilación de los módulos y
+  `git diff --check` finalizaron sin errores. La ejecución local de `pytest -q`
+  recolectó las 62 pruebas, pero las omitió porque en esta sesión no había una
+  instancia configurada mediante `TEST_DATABASE_ADMIN_URL` y
+  `TEST_DATABASE_URL`; la última ejecución integral documentada con PostgreSQL
+  real sigue siendo 62 aprobadas, 0 fallidas y 0 omitidas.

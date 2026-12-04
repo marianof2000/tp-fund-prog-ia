@@ -33,6 +33,12 @@ class ReportRepository:
         start_date: date,
         end_date: date,
     ) -> list[ActivityReportItem]:
+        """Agrupar préstamos por libro en un rango inclusivo.
+
+        Precondiciones: fechas ordenadas y sesión con permisos de lectura.
+        Postcondiciones: devuelve el agregado ordenado, incluido historial.
+        """
+
         rows = session.execute(
             ACTIVITY_REPORT_QUERY,
             {"fecha_desde": start_date, "fecha_hasta": end_date},

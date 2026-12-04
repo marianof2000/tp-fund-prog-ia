@@ -10,7 +10,11 @@ from tp_final.security import PasswordManager, TokenManager
 
 
 def normalize_email(email: str) -> str:
-    """Aplicar el mismo criterio canónico en registro y login."""
+    """Aplicar el mismo criterio canónico en registro y login.
+
+    Precondiciones: ``email`` es una cadena validada como correo.
+    Postcondiciones: devuelve el valor sin bordes y en minúsculas.
+    """
 
     return email.strip().lower()
 
@@ -24,11 +28,23 @@ class AuthService:
         passwords: PasswordManager,
         tokens: TokenManager,
     ) -> None:
+        """Inyectar persistencia, hashing y tokens.
+
+        Precondiciones: las tres dependencias están inicializadas.
+        Postcondiciones: el servicio queda listo sin abrir transacciones.
+        """
+
         self._accounts = accounts
         self._passwords = passwords
         self._tokens = tokens
 
     def register(self, session: Session, credentials: Credentials) -> RegisteredUser:
+        """Registrar una cuenta según RB-01.
+
+        Precondiciones: credenciales Pydantic válidas y sesión activa.
+        Postcondiciones: confirma una cuenta o revierte y señala duplicado.
+        """
+
         email = normalize_email(str(credentials.email))
         password_hash = self._passwords.hash(credentials.password)
         try:
@@ -42,6 +58,12 @@ class AuthService:
         return RegisteredUser(id_user=user.id_user, email=user.email)
 
     def login(self, session: Session, credentials: Credentials) -> TokenResponse:
+        """Autenticar una cuenta y emitir su token.
+
+        Precondiciones: credenciales Pydantic válidas y sesión activa.
+        Postcondiciones: devuelve JWT o lanza credenciales inválidas.
+        """
+
         email = normalize_email(str(credentials.email))
         user = self._accounts.by_email(session, email)
         if user is None:
@@ -60,5 +82,11 @@ class AuthService:
 
 
 def _constraint_name(error: IntegrityError) -> str | None:
+    """Extraer el nombre de una restricción PostgreSQL.
+
+    Precondiciones: ``error`` proviene de SQLAlchemy.
+    Postcondiciones: devuelve el nombre diagnosticado o ``None``.
+    """
+
     diagnostic = getattr(error.orig, "diag", None)
     return getattr(diagnostic, "constraint_name", None)

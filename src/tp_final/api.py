@@ -94,7 +94,11 @@ LOGIN_HTML = PACKAGE_DIR / "templates" / "login.html"
 def create_app(
     settings: Settings | None = None, engine: Engine | None = None
 ) -> FastAPI:
-    """Construir la aplicación con dependencias reemplazables en pruebas."""
+    """Construir la aplicación con dependencias reemplazables en pruebas.
+
+    Precondiciones: configuración válida o variables de entorno disponibles.
+    Postcondiciones: devuelve FastAPI con servicios, sesiones y rutas montados.
+    """
 
     active_settings = settings or Settings()  # type: ignore[call-arg]
     active_engine = engine or create_database_engine(active_settings.database_url)
@@ -129,10 +133,20 @@ def create_app(
 
 
 def register_routes(app: FastAPI) -> None:
-    """Definir los contratos HTTP de autenticación y catálogo."""
+    """Definir los contratos HTTP de la aplicación.
+
+    Precondiciones: ``app`` contiene los servicios requeridos en ``state``.
+    Postcondiciones: todas las rutas quedan registradas una vez en ``app``.
+    """
 
     @app.get("/login", include_in_schema=False)
     def login_view() -> FileResponse:
+        """Servir la vista de acceso.
+
+        Precondiciones: la plantilla existe en el paquete.
+        Postcondiciones: devuelve HTML sin caché y con CSP restrictiva.
+        """
+
         response = FileResponse(LOGIN_HTML, media_type="text/html")
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self'; "
@@ -152,6 +166,12 @@ def register_routes(app: FastAPI) -> None:
         request: Request,
         session: Session = Depends(get_session),
     ) -> RegisteredUser:
+        """Registrar una cuenta pública.
+
+        Precondiciones: cuerpo validado y sesión disponible.
+        Postcondiciones: responde ``201`` o traduce correo duplicado a ``409``.
+        """
+
         try:
             return request.app.state.auth_service.register(session, credentials)
         except DuplicateEmailError as error:
@@ -166,6 +186,12 @@ def register_routes(app: FastAPI) -> None:
         request: Request,
         session: Session = Depends(get_session),
     ) -> TokenResponse:
+        """Iniciar sesión con contrato JSON.
+
+        Precondiciones: cuerpo validado y sesión disponible.
+        Postcondiciones: devuelve Bearer JWT o responde ``401``.
+        """
+
         try:
             return request.app.state.auth_service.login(session, credentials)
         except InvalidCredentialsError as error:
@@ -181,6 +207,12 @@ def register_routes(app: FastAPI) -> None:
         _user: CurrentUser = Depends(get_current_user),
         session: Session = Depends(get_session),
     ) -> list[CatalogItem]:
+        """Consultar el catálogo autenticado.
+
+        Precondiciones: token válido y sesión con lectura.
+        Postcondiciones: devuelve libros activos con disponibilidad.
+        """
+
         return request.app.state.catalog.list_active(session)
 
     @app.get("/autores", response_model=list[AuthorResponse])
@@ -192,6 +224,12 @@ def register_routes(app: FastAPI) -> None:
         _user: CurrentUser = Depends(get_current_user),
         session: Session = Depends(get_session),
     ) -> list[AuthorResponse]:
+        """Buscar autores como cuenta autenticada.
+
+        Precondiciones: token válido y paginación Pydantic válida.
+        Postcondiciones: devuelve autores filtrados y ordenados.
+        """
+
         return request.app.state.admin_catalog_service.list_authors(
             session, q, limit, offset
         )
@@ -205,6 +243,12 @@ def register_routes(app: FastAPI) -> None:
         user: CurrentUser = Depends(require_linked_socio),
         session: Session = Depends(get_session),
     ) -> list[AuthorResponse]:
+        """Listar los autores favoritos propios.
+
+        Precondiciones: la cuenta tiene socio vinculado.
+        Postcondiciones: devuelve sólo favoritos autorizados por RLS.
+        """
+
         return request.app.state.recommendation_service.list_favorites(
             session, user
         )
@@ -220,6 +264,12 @@ def register_routes(app: FastAPI) -> None:
         user: CurrentUser = Depends(require_linked_socio),
         session: Session = Depends(get_session),
     ) -> AuthorResponse:
+        """Agregar un autor favorito propio.
+
+        Precondiciones: socio vinculado e ID de autor positivo.
+        Postcondiciones: responde ``201``, ``404`` o ``409``.
+        """
+
         try:
             return request.app.state.recommendation_service.add_favorite(
                 session, user, id_autor
@@ -242,6 +292,12 @@ def register_routes(app: FastAPI) -> None:
         user: CurrentUser = Depends(require_linked_socio),
         session: Session = Depends(get_session),
     ) -> Response:
+        """Quitar idempotentemente un favorito propio.
+
+        Precondiciones: socio vinculado e ID positivo.
+        Postcondiciones: responde ``204`` o ``404`` si el autor no existe.
+        """
+
         try:
             request.app.state.recommendation_service.remove_favorite(
                 session, user, id_autor
@@ -259,6 +315,12 @@ def register_routes(app: FastAPI) -> None:
         user: CurrentUser = Depends(require_linked_socio),
         session: Session = Depends(get_session),
     ) -> RecommendationResponse:
+        """Consultar recomendaciones del socio.
+
+        Precondiciones: la cuenta tiene una ficha vinculada.
+        Postcondiciones: devuelve libros disponibles y criterio aplicado.
+        """
+
         return request.app.state.recommendation_service.recommendations(
             session, user
         )
@@ -272,6 +334,12 @@ def register_routes(app: FastAPI) -> None:
         user: CurrentUser = Depends(require_linked_socio),
         session: Session = Depends(get_session),
     ) -> list[MemberLoanHistoryItem]:
+        """Consultar el historial propio de préstamos.
+
+        Precondiciones: la cuenta tiene socio vinculado.
+        Postcondiciones: devuelve sólo sus préstamos, incluido historial.
+        """
+
         socio_id = user.id_socio
         if socio_id is None:
             raise HTTPException(
@@ -293,6 +361,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> LinkSocioResponse:
+        """Vincular una cuenta con una ficha de socio.
+
+        Precondiciones: bibliotecario autenticado y IDs positivos.
+        Postcondiciones: devuelve el vínculo o el error HTTP correspondiente.
+        """
+
         try:
             return request.app.state.link_service.link_socio(
                 session, user_id, body.id_socio
@@ -324,6 +398,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> AuthorResponse:
+        """Crear una ficha de autor.
+
+        Precondiciones: bibliotecario y cuerpo Pydantic válidos.
+        Postcondiciones: responde ``201`` con el autor persistido.
+        """
+
         return request.app.state.admin_catalog_service.create_author(session, body)
 
     @app.get("/admin/autores", response_model=list[AuthorResponse])
@@ -335,6 +415,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> list[AuthorResponse]:
+        """Listar autores administrativamente.
+
+        Precondiciones: bibliotecario y paginación válidos.
+        Postcondiciones: devuelve autores filtrados y ordenados.
+        """
+
         return request.app.state.admin_catalog_service.list_authors(
             session, q, limit, offset
         )
@@ -350,6 +436,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> PublisherResponse:
+        """Crear una editorial.
+
+        Precondiciones: bibliotecario y cuerpo Pydantic válidos.
+        Postcondiciones: responde ``201`` con la editorial persistida.
+        """
+
         return request.app.state.admin_catalog_service.create_publisher(session, body)
 
     @app.get("/admin/editoriales", response_model=list[PublisherResponse])
@@ -361,6 +453,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> list[PublisherResponse]:
+        """Listar editoriales administrativamente.
+
+        Precondiciones: bibliotecario y paginación válidos.
+        Postcondiciones: devuelve editoriales filtradas y ordenadas.
+        """
+
         return request.app.state.admin_catalog_service.list_publishers(
             session, q, limit, offset
         )
@@ -376,6 +474,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> BookResponse:
+        """Crear un libro y sus autorías.
+
+        Precondiciones: bibliotecario, referencias y cuerpo válidos.
+        Postcondiciones: confirma todo o responde error sin escritura parcial.
+        """
+
         try:
             return request.app.state.admin_catalog_service.create_book(session, body)
         except (
@@ -398,6 +502,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> list[BookResponse]:
+        """Listar libros con filtros administrativos.
+
+        Precondiciones: bibliotecario y filtros validados.
+        Postcondiciones: devuelve detalles paginados sin modificar datos.
+        """
+
         canonical_isbn = None
         if isbn is not None:
             try:
@@ -424,6 +534,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> BookResponse:
+        """Obtener el detalle de un libro.
+
+        Precondiciones: bibliotecario e ID positivo.
+        Postcondiciones: devuelve el libro activo o inactivo, o ``404``.
+        """
+
         try:
             return request.app.state.admin_catalog_service.get_book(session, id_libro)
         except BookNotFoundError as error:
@@ -440,6 +556,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> BookResponse:
+        """Editar un libro y reemplazar sus autorías.
+
+        Precondiciones: bibliotecario, ID y cuerpo válidos.
+        Postcondiciones: confirma todo o revierte la edición completa.
+        """
+
         try:
             return request.app.state.admin_catalog_service.update_book(
                 session, id_libro, body
@@ -467,6 +589,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> Response:
+        """Dar de baja lógica un libro.
+
+        Precondiciones: bibliotecario e ID positivo.
+        Postcondiciones: responde ``204`` o rechaza préstamos pendientes.
+        """
+
         try:
             request.app.state.admin_catalog_service.deactivate_book(
                 session, id_libro
@@ -487,6 +615,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> BookResponse:
+        """Restaurar lógicamente un libro.
+
+        Precondiciones: bibliotecario e ID positivo.
+        Postcondiciones: devuelve el libro activo o responde ``404``.
+        """
+
         try:
             return request.app.state.admin_catalog_service.restore_book(
                 session, id_libro
@@ -506,6 +640,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> InventoryResponse:
+        """Crear un ejemplar para un libro activo.
+
+        Precondiciones: bibliotecario, libro activo y cuerpo válido.
+        Postcondiciones: responde ``201`` o el conflicto correspondiente.
+        """
+
         try:
             return request.app.state.admin_catalog_service.create_inventory(
                 session, id_libro, body
@@ -531,6 +671,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> list[InventoryResponse]:
+        """Listar ejemplares administrativos.
+
+        Precondiciones: bibliotecario y filtros válidos.
+        Postcondiciones: devuelve ejemplares activos e inactivos paginados.
+        """
+
         return request.app.state.admin_catalog_service.list_inventory(
             session,
             book_id=id_libro,
@@ -551,6 +697,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> InventoryResponse:
+        """Obtener el detalle de un ejemplar.
+
+        Precondiciones: bibliotecario e ID positivo.
+        Postcondiciones: devuelve el ejemplar o responde ``404``.
+        """
+
         try:
             return request.app.state.admin_catalog_service.get_inventory(
                 session, id_ejemplar
@@ -569,6 +721,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> InventoryResponse:
+        """Editar los datos mutables de un ejemplar.
+
+        Precondiciones: bibliotecario, ID y cuerpo válidos.
+        Postcondiciones: conserva ``id_libro`` y devuelve el ejemplar editado.
+        """
+
         try:
             return request.app.state.admin_catalog_service.update_inventory(
                 session, id_ejemplar, body
@@ -588,6 +746,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> Response:
+        """Dar de baja lógica un ejemplar.
+
+        Precondiciones: bibliotecario e ID positivo.
+        Postcondiciones: responde ``204`` o rechaza un préstamo pendiente.
+        """
+
         try:
             request.app.state.admin_catalog_service.deactivate_inventory(
                 session, id_ejemplar
@@ -608,6 +772,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> InventoryResponse:
+        """Restaurar lógicamente un ejemplar.
+
+        Precondiciones: bibliotecario, ID positivo y libro activo.
+        Postcondiciones: devuelve el ejemplar activo o el error de dominio.
+        """
+
         try:
             return request.app.state.admin_catalog_service.restore_inventory(
                 session, id_ejemplar
@@ -628,6 +798,12 @@ def register_routes(app: FastAPI) -> None:
         bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> LoanResponse:
+        """Registrar un préstamo administrativo.
+
+        Precondiciones: bibliotecario, socio y ejemplar disponibles.
+        Postcondiciones: responde ``201`` o no registra un préstamo inválido.
+        """
+
         librarian_id = bibliotecario.id_bibliotecario
         if librarian_id is None:
             raise HTTPException(
@@ -666,6 +842,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> LoanResponse:
+        """Registrar una devolución una sola vez.
+
+        Precondiciones: bibliotecario e ID de préstamo positivo.
+        Postcondiciones: devuelve el cierre o responde ``404``/``409``.
+        """
+
         try:
             return request.app.state.circulation_service.return_loan(
                 session, id_prestamo
@@ -692,6 +874,12 @@ def register_routes(app: FastAPI) -> None:
         _bibliotecario: CurrentUser = Depends(require_bibliotecario),
         session: Session = Depends(get_session),
     ) -> list[ActivityReportItem]:
+        """Generar el informe de actividad por libro.
+
+        Precondiciones: bibliotecario y ambas fechas presentes.
+        Postcondiciones: devuelve el agregado o responde ``422`` por rango.
+        """
+
         try:
             return request.app.state.report_service.activity_by_book(
                 session, fecha_desde, fecha_hasta
@@ -708,6 +896,12 @@ def register_routes(app: FastAPI) -> None:
 def _missing_reference(
     error: PublisherNotFoundError | AuthorsNotFoundError,
 ) -> HTTPException:
+    """Traducir una referencia faltante a HTTP.
+
+    Precondiciones: ``error`` es una referencia editorial o autor inexistente.
+    Postcondiciones: devuelve un ``HTTPException`` 404 específico.
+    """
+
     if isinstance(error, PublisherNotFoundError):
         detail = "La editorial no existe"
     else:
@@ -716,6 +910,12 @@ def _missing_reference(
 
 
 def _author_not_found() -> HTTPException:
+    """Construir el error de autor inexistente.
+
+    Precondiciones: ninguna.
+    Postcondiciones: devuelve un ``HTTPException`` 404 estable.
+    """
+
     return HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
         detail="El autor no existe",
@@ -723,6 +923,12 @@ def _author_not_found() -> HTTPException:
 
 
 def _duplicate_isbn() -> HTTPException:
+    """Construir el error de ISBN duplicado.
+
+    Precondiciones: persistencia detectó la restricción única.
+    Postcondiciones: devuelve un ``HTTPException`` 409 estable.
+    """
+
     return HTTPException(
         status_code=status.HTTP_409_CONFLICT,
         detail="El ISBN ya pertenece a otro libro",
@@ -730,6 +936,12 @@ def _duplicate_isbn() -> HTTPException:
 
 
 def _book_not_found() -> HTTPException:
+    """Construir el error de libro inexistente.
+
+    Precondiciones: ninguna.
+    Postcondiciones: devuelve un ``HTTPException`` 404 estable.
+    """
+
     return HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
         detail="El libro no existe",
@@ -737,6 +949,12 @@ def _book_not_found() -> HTTPException:
 
 
 def _inventory_not_found() -> HTTPException:
+    """Construir el error de ejemplar inexistente.
+
+    Precondiciones: ninguna.
+    Postcondiciones: devuelve un ``HTTPException`` 404 estable.
+    """
+
     return HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
         detail="El ejemplar no existe",
@@ -744,6 +962,12 @@ def _inventory_not_found() -> HTTPException:
 
 
 def _duplicate_inventory_code() -> HTTPException:
+    """Construir el error de código de inventario duplicado.
+
+    Precondiciones: persistencia detectó la restricción única.
+    Postcondiciones: devuelve un ``HTTPException`` 409 estable.
+    """
+
     return HTTPException(
         status_code=status.HTTP_409_CONFLICT,
         detail="El código de inventario ya pertenece a otro ejemplar",
@@ -751,6 +975,12 @@ def _duplicate_inventory_code() -> HTTPException:
 
 
 def _inactive_book() -> HTTPException:
+    """Construir el conflicto por libro inactivo.
+
+    Precondiciones: la operación requiere un libro activo.
+    Postcondiciones: devuelve un ``HTTPException`` 409 estable.
+    """
+
     return HTTPException(
         status_code=status.HTTP_409_CONFLICT,
         detail="El libro está inactivo",
@@ -758,6 +988,12 @@ def _inactive_book() -> HTTPException:
 
 
 def _pending_loan() -> HTTPException:
+    """Construir el conflicto por préstamo pendiente.
+
+    Precondiciones: la baja encontró al menos un préstamo abierto.
+    Postcondiciones: devuelve un ``HTTPException`` 409 estable.
+    """
+
     return HTTPException(
         status_code=status.HTTP_409_CONFLICT,
         detail="La baja está bloqueada por un préstamo pendiente",
@@ -765,6 +1001,12 @@ def _pending_loan() -> HTTPException:
 
 
 def _inventory_unavailable() -> HTTPException:
+    """Construir el conflicto por ejemplar no disponible.
+
+    Precondiciones: el alta no satisface RB-07/RB-11.
+    Postcondiciones: devuelve un ``HTTPException`` 409 estable.
+    """
+
     return HTTPException(
         status_code=status.HTTP_409_CONFLICT,
         detail="El ejemplar no está disponible",

@@ -13,6 +13,12 @@ class ReportService:
     """Aplicar RB-16 antes de delegar la consulta analítica."""
 
     def __init__(self, repository: ReportRepository) -> None:
+        """Inyectar la persistencia del informe.
+
+        Precondiciones: ``repository`` está inicializado.
+        Postcondiciones: el servicio queda listo sin consultar la base.
+        """
+
         self._repository = repository
 
     def activity_by_book(
@@ -21,6 +27,12 @@ class ReportService:
         start_date: date,
         end_date: date,
     ) -> list[ActivityReportItem]:
+        """Validar y generar el informe RB-16/RB-17.
+
+        Precondiciones: sesión activa y dos fechas recibidas.
+        Postcondiciones: devuelve el informe o rechaza un rango invertido.
+        """
+
         if start_date > end_date:
             raise InvalidActivityRangeError
         return self._repository.activity_by_book(

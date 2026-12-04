@@ -94,11 +94,23 @@ class BookWrite(BaseModel):
     @field_validator("isbn")
     @classmethod
     def validate_isbn(cls, value: str) -> str:
+        """Normalizar el ISBN del contrato.
+
+        Precondiciones: Pydantic entregó una cadena.
+        Postcondiciones: devuelve ISBN-13 o produce un error 422.
+        """
+
         return normalize_isbn(value)
 
     @field_validator("autores")
     @classmethod
     def validate_authors(cls, value: list[int]) -> list[int]:
+        """Validar la lista ordenada de autores.
+
+        Precondiciones: Pydantic entregó una lista no vacía.
+        Postcondiciones: devuelve IDs positivos y únicos o rechaza el cuerpo.
+        """
+
         if any(author_id <= 0 for author_id in value):
             raise ValueError("Los IDs de autores deben ser positivos")
         if len(value) != len(set(value)):

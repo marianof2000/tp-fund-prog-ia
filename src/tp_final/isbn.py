@@ -6,7 +6,11 @@ _SEPARATORS = re.compile(r"[ -]")
 
 
 def normalize_isbn(value: str) -> str:
-    """Validar el dígito de control y devolver siempre trece dígitos."""
+    """Validar el dígito de control y devolver siempre trece dígitos.
+
+    Precondiciones: ``value`` representa un candidato ISBN-10 o ISBN-13.
+    Postcondiciones: devuelve ISBN-13 canónico o lanza ``ValueError``.
+    """
 
     compact = _SEPARATORS.sub("", value.strip()).upper()
     if len(compact) == 10 and compact[:9].isdigit() and (
@@ -35,6 +39,12 @@ def normalize_isbn(value: str) -> str:
 
 
 def _isbn13_check_digit(stem: str) -> int:
+    """Calcular el control ISBN-13.
+
+    Precondiciones: ``stem`` contiene exactamente doce dígitos.
+    Postcondiciones: devuelve un entero entre cero y nueve.
+    """
+
     weighted_sum = sum(
         int(character) * (1 if index % 2 == 0 else 3)
         for index, character in enumerate(stem)

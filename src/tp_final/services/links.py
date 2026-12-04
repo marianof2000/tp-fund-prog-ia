@@ -16,11 +16,23 @@ class LinkService:
     """Aplicar la cardinalidad uno a uno dentro de una transacción."""
 
     def __init__(self, accounts: AccountRepository) -> None:
+        """Inyectar la persistencia de cuentas.
+
+        Precondiciones: ``accounts`` está inicializado.
+        Postcondiciones: el servicio queda listo sin modificar datos.
+        """
+
         self._accounts = accounts
 
     def link_socio(
         self, session: Session, user_id: int, socio_id: int
     ) -> LinkSocioResponse:
+        """Vincular una cuenta y una ficha según RB-02.
+
+        Precondiciones: IDs positivos, sesión activa y permiso bibliotecario.
+        Postcondiciones: confirma un vínculo o lanza el error de dominio.
+        """
+
         try:
             linked = self._accounts.link_socio_conditionally(session, user_id, socio_id)
             if linked is not None:
