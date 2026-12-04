@@ -8,21 +8,57 @@ informe de actividad y recomendaciones por autores favoritos.
   [github.com/marianof2000/tp-fund-prog-ia](https://github.com/marianof2000/tp-fund-prog-ia)
 - **Informe y matriz final:**
   [docs/informe_final.md](docs/informe_final.md)
-- **Arquitectura:** [docs/arquitectura.md](docs/arquitectura.md)
+- **Arquitectura:** [documento](docs/arquitectura.md) y
+  [diagrama Mermaid](docs/arquitectura.mmd)
 - **Reglas de negocio:** [docs/reglas_negocio.md](docs/reglas_negocio.md)
 - **Bitácora de IA:** [docs/bitacora_prompts.md](docs/bitacora_prompts.md)
+- **Despliegue, hotfix y rollback:**
+  [docs/plan_despliegue.md](docs/plan_despliegue.md)
 
-## Configuración local
+## Instalación y configuración desde un clon nuevo
 
-1. Instalá las dependencias con `uv sync`.
-2. Aplicá las migraciones ejecutables `001`, `003`, `004`, `006` y `007`, en
-   ese orden, con una conexión administrativa. `002` verifica el esquema y
-   `005` diagnostica ISBN: son consultas auxiliares, no migraciones.
-3. Asigná una contraseña al rol `fastapi_app` por un canal seguro.
-4. Copiá `.env.example` a `.env` y configurá `DATABASE_URL` y un
-   `JWT_SECRET` aleatorio de al menos 32 bytes.
-5. Iniciá la aplicación con `uv run tp-final` y abrí
-   `http://127.0.0.1:8000/login`.
+Requisitos: Git, Python 3.12, `uv`, cliente PostgreSQL (`psql`) y una instancia
+PostgreSQL 17 accesible. El rol que aplica las migraciones debe poder crear o
+validar `fastapi_app` y administrar los objetos del esquema `biblioteca`.
+
+```bash
+git clone https://github.com/marianof2000/tp-fund-prog-ia.git
+cd tp-fund-prog-ia
+uv sync --locked
+```
+
+Definí temporalmente la URL administrativa y aplicá los scripts ejecutables en
+orden. `002` verifica el esquema y `005` diagnostica ISBN: son consultas de
+sólo lectura, no migraciones.
+
+```bash
+export MIGRATION_DATABASE_URL="postgresql://ADMINISTRADOR@HOST:5432/postgres"
+
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -f sql/postgresql/001_esquema_inicial.sql
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -f sql/postgresql/003_fastapi_role_rls.sql
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -f sql/postgresql/004_catalogo_role_rls.sql
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -f sql/postgresql/006_circulacion_role_rls.sql
+psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -f sql/postgresql/007_recomendaciones_role_rls.sql
+```
+
+Asigná una contraseña a `fastapi_app` por un canal seguro y fuera de los
+scripts. Luego copiá la plantilla y reemplazá ambos marcadores; son las únicas
+variables requeridas por `src/tp_final/config.py`.
+
+```bash
+cp .env.example .env
+# Editar DATABASE_URL para usar fastapi_app y generar JWT_SECRET con 32 bytes
+# aleatorios como mínimo.
+uv run tp-final
+```
+
+La aplicación queda disponible en `http://127.0.0.1:8000/login`; la
+documentación interactiva de FastAPI está en `http://127.0.0.1:8000/docs`.
 
 Las migraciones no incluyen contraseñas ni modifican Supabase por sí solas.
 Su aplicación remota requiere una conexión administrativa y una verificación
@@ -82,8 +118,8 @@ El workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) se ejecuta
 en cada `push` y no se conecta a Supabase. Sus dos jobs independientes:
 
 - levantan PostgreSQL 17, aplican `001`, `003`, `004`, `006` y `007`, asignan
-  una contraseña efímera al rol `fastapi_app` y ejecutan las 60 pruebas con el
-  mínimo de cobertura del 80 %;
+  una contraseña efímera al rol `fastapi_app` y ejecutan la suite completa con
+  el mínimo de cobertura del 80 %;
 - ejecutan `bandit -r src/tp_final --confidence-level medium` sobre el código
   de la aplicación. El umbral conserva hallazgos de confianza media y alta;
   las composiciones SQL de disponibilidad, formadas sólo por constantes del

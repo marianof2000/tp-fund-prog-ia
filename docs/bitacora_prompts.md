@@ -10,7 +10,7 @@ Registrá los intercambios que mejoren las respuestas de la IA mediante un refin
 - **Cambio obtenido.** Precisó qué habilita una ficha de socio vinculada, qué datos necesita un catálogo vacío, qué entrega ofrece la interfaz y cómo se comportan las recomendaciones cuando no hay coincidencias. Además, incorporó un escenario completo desde la carga del ejemplar hasta la devolución.
 - **Evidencia.** Estas precisiones quedaron plasmadas en RB-01 a RB-04, RB-10 y RB-18 a RB-20, además de sus casos de aceptación.
 - **Validación humana.** El usuario indicó avanzar a la Etapa 3 después de recibir las precisiones.
-- **Verificación posterior.** La revisión final comprobó que `docs/reglas_negocio.md` conserva RB-01 a RB-20 y que autenticación, permisos, catálogo y recomendaciones enlazan sus pruebas con esas reglas. La consulta del historial declarada en RB-02 quedó identificada como brecha de alcance porque aún no tiene endpoint.
+- **Verificación posterior.** La revisión final comprobó que `docs/reglas_negocio.md` conserva RB-01 a RB-20 y que autenticación, permisos, catálogo y recomendaciones enlazan sus pruebas con esas reglas. La brecha inicialmente detectada en RB-02 se cerró con `GET /me/prestamos` y dos pruebas de integración sobre aislamiento e historial.
 
 ## Caso 2 · Refinamiento del plan de autenticación
 
@@ -199,3 +199,9 @@ Registrá los intercambios que mejoren las respuestas de la IA mediante un refin
 - **Pruebas específicas.** En PostgreSQL 17.12 desechable se aplicaron 001, 003, 004, 006 y 007. La conexión de aplicación confirmó `current_user = fastapi_app` y `row_security = on`. `pytest -q tests/test_member_loan_history_api.py` aprobó 2 pruebas: aislamiento entre dos socios, historial pendiente/devuelto, orden por ID ante empate de fecha, respuesta vacía, `403` sin vínculo y conservación del título después de dar de baja ejemplar y libro.
 - **Regresión.** La suite completa aprobó 62 pruebas, sin fallos ni omisiones, en 22,85 segundos. La cobertura fue 91,13 % sobre `src/tp_final`, por encima del umbral del 80 %. Se mantuvo una advertencia externa de deprecación de `fastapi.testclient`/`httpx`.
 - **Google Colab y Supabase.** Ya se había confirmado desde Colab el commit `2c22e399ef7d0d843b740a05016a1bfe1dd1567c`: FastAPI se conectó a Supabase con `fastapi_app`, y `POST /login` y `GET /catalogo` respondieron HTTP `200`; el catálogo incluyó el libro de prueba.
+
+## Cierre documental de la entrega
+
+- **Publicación verificada.** La API pública de GitHub confirmó el commit `e9d8d6634e7403197ef7d3fcac9301b048debbd4` en `main`, con el mensaje `feat: agregar historial de préstamos del socio autenticado`. Ese commit incorpora la ruta, sus pruebas y el cierre funcional anterior.
+- **Actions del mismo SHA.** La consulta pública de corridas filtrada por ese SHA devolvió cero resultados. Por lo tanto, no existe un enlace directo verificable ni se atribuyen resultados remotos de Pytest o Bandit a `e9d8d663…`. La corrida exitosa inmediatamente anterior pertenece a `b9d75b5dc276997389113775029ac2bf0b81bae2` y no reemplaza esa evidencia faltante.
+- **Documentación de entrega.** Se contrastaron el README, `.env.example`, `src/tp_final/config.py`, `pyproject.toml`, `.python-version`, la cadena SQL y el punto de entrada. El README ahora incluye el recorrido desde un clon nuevo y enlaces relativos al informe, al diagrama Mermaid, a la bitácora y al plan de despliegue/hotfix/rollback.
