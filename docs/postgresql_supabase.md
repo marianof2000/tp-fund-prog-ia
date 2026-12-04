@@ -46,24 +46,249 @@ Para la prueba usá el mismo endpoint de **Session pooler**. En los secretos de 
 ```
 
 ```python
-from tempfile import NamedTemporaryFile
+from pathlib import Path
+import shutil
+import subprocess
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-import psycopg
 from google.colab import userdata
+import psycopg
 
-with NamedTemporaryFile(mode="w", suffix=".pem") as certificado:
-    certificado.write(userdata.get("SUPABASE_DB_CA"))
-    certificado.flush()
+repo = Path("/content/tp-fund-prog-ia")
+if not repo.exists():
+    subprocess.run(
+        ["git", "clone", "https://github.com/marianof2000/tp-fund-prog-ia.git", str(repo)],
+        check=True,
+    )
+if not (repo / "pyproject.toml").is_file():
+    raise RuntimeError("No se encontró pyproject.toml en /content/tp-fund-prog-ia.")
 
-    with psycopg.connect(
-        userdata.get("SUPABASE_DB_URL"),
-        sslmode="verify-full",
-        sslrootcert=certificado.name,
-        connect_timeout=10,
-    ) as conexion:
-        resultado = conexion.execute(
-            "SELECT current_database(), to_regclass('biblioteca.prestamo')"
+uv = shutil.which("uv")
+if uv is None:
+    raise RuntimeError("Ejecutá primero la celda de instalación de uv.")
+
+ca = Path("/content/prod-ca-2021.crt")
+if not ca.is_file():
+    try:
+        pem = userdata.get("SUPABASE_DB_CA")
+    except userdata.SecretNotFoundError:
+        raise RuntimeError(
+            "Subí prod-ca-2021.crt al panel Archivos de Colab o configurá SUPABASE_DB_CA."
+        ) from None
+    ca.write_text(pem.strip() + "\n", encoding="utf-8")
+
+uri_original = userdata.get("SUPABASE_DB_URL").strip()
+partes = urlsplit(uri_original)
+if partes.scheme not in {"postgres", "postgresql", "postgresql+psycopg"} or not partes.hostname:
+    raise ValueError("SUPABASE_DB_URL debe contener una URI PostgreSQL del Session pooler.")
+
+parametros = dict(parse_qsl(partes.query, keep_blank_values=True))
+parametros.update(sslmode="verify-full", sslrootcert=str(ca), connect_timeout="10")
+partes = partes._replace(query=urlencode(parametros))
+uri_psycopg = urlunsplit(partes._replace(scheme="postgresql"))
+database_url = urlunsplit(partes._replace(scheme="postgresql+psycopg"))
+
+try:
+    with psycopg.connect(uri_psycopg) as conexion:
+        rol, base, tabla = conexion.execute(
+            "SELECT current_user, current_database(), to_regclass('biblioteca.prestamo')"
         ).fetchone()
-        assert resultado is not None and resultado[1] is not None, "Falta aplicar el esquema"
-        print(resultado)
+except psycopg.Error as exc:
+    raise RuntimeError(
+        f"Falló la conexión a Supabase ({type(exc).__name__}). "
+        "Revisá la URI del Session pooler y el certificado CA."
+    ) from None
+
+if rol != "fastapi_app" or tabla is None:
+    raise RuntimeError("La prueba requiere el rol fastapi_app y el esquema biblioteca aplicado.")
+
+commit = subprocess.check_output(
+    ["git", "rev-parse", "--short", "HEAD"], cwd=repo, text=True
+).strip()
+print(f"Supabase OK | rol: {rol} | base: {base} | tabla: {tabla} | commit: {commit}")
+```
+
+```python
+import os
+import re
+import secrets
+import socket
+import time
+from urllib.parse import unquote
+
+import requests
+
+if "servidor_tp_final" in globals() and servidor_tp_final.poll() is None:
+    servidor_tp_final.terminate()
+    try:
+        servidor_tp_final.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        servidor_tp_final.kill()
+        servidor_tp_final.wait()
+
+subprocess.run([uv, "sync", "--locked", "--group", "dev"], cwd=repo, check=True)
+
+jwt_temporal = secrets.token_urlsafe(48)
+entorno_app = os.environ.copy()
+entorno_app.update(DATABASE_URL=database_url, JWT_SECRET=jwt_temporal)
+base_url = "http://127.0.0.1:8000"
+with socket.socket() as puerto:
+    try:
+        puerto.bind(("127.0.0.1", 8000))
+    except OSError as exc:
+        raise RuntimeError("El puerto 8000 ya está ocupado en Colab. Detené el servidor anterior.") from exc
+archivo_log = Path("/tmp/tp-final-uvicorn.log")
+
+with archivo_log.open("w", encoding="utf-8") as log:
+    servidor_tp_final = subprocess.Popen(
+        [
+            uv, "run", "--no-sync", "uvicorn", "tp_final.api:create_app",
+            "--factory", "--host", "127.0.0.1", "--port", "8000",
+        ],
+        cwd=repo,
+        env=entorno_app,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+    )
+
+def mostrar_log():
+    texto = archivo_log.read_text(encoding="utf-8", errors="replace")
+    clave_db = urlsplit(uri_psycopg).password
+    for dato in (uri_original, database_url, uri_psycopg, jwt_temporal, clave_db, unquote(clave_db or "")):
+        if dato:
+            texto = texto.replace(dato, "[oculto]")
+    texto = re.sub(r"postgres(?:ql)?(?:\+\w+)?://[^\s\"']+", "[URI oculta]", texto)
+    print("\n".join(texto.splitlines()[-25:]))
+
+limite = time.monotonic() + 45
+while servidor_tp_final.poll() is None and time.monotonic() < limite:
+    try:
+        respuesta = requests.get(f"{base_url}/openapi.json", timeout=2)
+        if respuesta.status_code == 200 and respuesta.json()["info"]["title"] == "Biblioteca TP-final":
+            break
+    except (requests.RequestException, ValueError, KeyError):
+        pass
+    time.sleep(0.5)
+else:
+    mostrar_log()
+    if servidor_tp_final.poll() is None:
+        servidor_tp_final.terminate()
+    raise RuntimeError("FastAPI no quedó listo en el puerto 8000. Revisá el log de arriba.")
+
+print("GET /openapi.json → 200 | FastAPI listo")
+```
+
+```python
+import json
+from getpass import getpass
+
+prueba = """
+import asyncio
+import json
+import sys
+
+import httpx
+from tp_final.api import create_app
+
+
+async def main():
+    credenciales = json.load(sys.stdin)
+
+    try:
+        transporte = httpx.ASGITransport(
+            app=create_app(),
+            raise_app_exceptions=False,
+        )
+
+        async with httpx.AsyncClient(
+            transport=transporte,
+            base_url="http://testserver",
+        ) as cliente:
+            login = await cliente.post("/login", json=credenciales)
+            print("POST /login ->", login.status_code)
+
+            if login.status_code == 401:
+                raise SystemExit(
+                    "Revisá el correo y la contraseña de la cuenta de prueba."
+                )
+            if login.status_code != 200:
+                raise SystemExit(
+                    "El login no devolvió 200. Revisá la configuración de FastAPI y Supabase."
+                )
+
+            token = login.json()["access_token"]
+            catalogo = await cliente.get(
+                "/catalogo",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            print("GET /catalogo ->", catalogo.status_code)
+
+            if catalogo.status_code != 200:
+                raise SystemExit("La consulta del catálogo no devolvió 200.")
+
+            libros = catalogo.json()
+            libro_prueba = next(
+                (libro for libro in libros if libro["id_libro"] == 2),
+                None,
+            )
+            print(f"Libros recibidos: {len(libros)}")
+
+            if libro_prueba:
+                print(f"Libro 2: {libro_prueba['titulo']}")
+            else:
+                print("El libro 2 no está visible en el catálogo actual.")
+    except Exception as exc:
+        raise SystemExit(f"Error durante la prueba: {type(exc).__name__}.") from None
+
+
+asyncio.run(main())
+"""
+
+correo = (
+    input("Correo de la cuenta de prueba [prueba@example.com]: ").strip()
+    or "prueba@example.com"
+)
+
+resultado = subprocess.run(
+    [uv, "run", "--no-sync", "python", "-c", prueba],
+    cwd=repo,
+    env=entorno_app,
+    input=json.dumps({
+        "email": correo,
+        "password": getpass("Contraseña de la cuenta de prueba: "),
+    }),
+    capture_output=True,
+    text=True,
+    timeout=60,
+)
+
+if resultado.stdout:
+    print(resultado.stdout.strip())
+
+if resultado.returncode:
+    lineas = resultado.stderr.strip().splitlines()
+    mensaje = lineas[-1] if lineas else ""
+    prefijos = (
+        "Revisá el correo",
+        "El login no",
+        "La consulta del catálogo",
+        "Error durante la prueba:",
+    )
+    raise RuntimeError(
+        mensaje if mensaje.startswith(prefijos) else "La prueba no se completó."
+    )
+
+print(f"Validación terminada | commit: {commit} | rol: {rol}")
+```
+
+```python
+if servidor_tp_final.poll() is None:
+    servidor_tp_final.terminate()
+    try:
+        servidor_tp_final.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        servidor_tp_final.kill()
+        servidor_tp_final.wait()
+
+print("Servidor detenido.")
 ```
