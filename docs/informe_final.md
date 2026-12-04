@@ -5,15 +5,21 @@
 - **Proyecto:** sistema de gestión de biblioteca.
 - **Repositorio público:**
   [marianof2000/tp-fund-prog-ia](https://github.com/marianof2000/tp-fund-prog-ia).
-- **Commit publicado con `GET /me/prestamos`:**
+- **Commit que introdujo `GET /me/prestamos`:**
   [`e9d8d6634e7403197ef7d3fcac9301b048debbd4`](https://github.com/marianof2000/tp-fund-prog-ia/commit/e9d8d6634e7403197ef7d3fcac9301b048debbd4).
-- **GitHub Actions del mismo commit:** pendiente. La API pública de GitHub no
-  registra una corrida para ese SHA, por lo que no existe un enlace directo ni
-  resultados remotos de Pytest/Bandit que puedan atribuirse a esa versión.
+- **Commit validado en GitHub Actions:**
+  [`22a9e5bf57f149480cdfe3f9b7f7f2bd6fb74803`](https://github.com/marianof2000/tp-fund-prog-ia/commit/22a9e5bf57f149480cdfe3f9b7f7f2bd6fb74803).
+- **Evidencia de CI:** la
+  [corrida 47331640190](https://github.com/marianof2000/tp-fund-prog-ia/actions/runs/47331640190)
+  corresponde exactamente a ese SHA y finalizó en `success`. Sus jobs
+  [Pytest con PostgreSQL 17](https://github.com/marianof2000/tp-fund-prog-ia/actions/runs/47331640190/job/145036494525)
+  y [Bandit](https://github.com/marianof2000/tp-fund-prog-ia/actions/runs/47331640190/job/145036495065)
+  terminaron en `success`.
 - **Tecnologías:** Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0,
   PostgreSQL 17 en Supabase, Pytest, pytest-cov, Ruff, Bandit y GitHub
   Actions.
-- **Fecha de revisión final:** 3 de diciembre de 2026.
+- **Fecha de revisión final:** 4 de diciembre de 2026
+  (`America/Argentina/Buenos_Aires`).
 
 ## Resumen
 
@@ -28,10 +34,11 @@ La última ejecución integral local usó PostgreSQL 17.12 desechable y una
 conexión autenticada como `fastapi_app`, con RLS activo. Aprobó 62 pruebas, sin
 fallos ni omisiones, y alcanzó 91,13 % de cobertura sobre `src/tp_final`.
 
-El commit que incorpora `GET /me/prestamos` está publicado en `main`, pero no
-tiene una corrida de Actions registrada. En consecuencia, este informe
-distingue la evidencia local de ese commit de las corridas remotas exitosas de
-versiones anteriores y no infiere un resultado de CI inexistente.
+El commit histórico que incorporó `GET /me/prestamos` permanece identificado.
+La entrega publicada continuó hasta `22a9e5bf…`, cuya corrida exacta de GitHub
+Actions aprobó Pytest con PostgreSQL 17 y Bandit. La evidencia remota se
+registra por separado de los 62 casos y el 91,13 % obtenidos en la ejecución
+local documentada.
 
 ## Matriz final de cumplimiento
 
@@ -63,14 +70,14 @@ Los estados distinguen **Cumple**, **Cumple con observación**,
 | Nueva funcionalidad implementada | Cumple con observación | 007, rutas `/autores`, `/me/autores-favoritos` y `/me/recomendaciones`, aislamiento por `set_config(..., true)` y ocho pruebas específicas. El recorrido manual de estas rutas contra Supabase quedó pendiente en la bitácora. |
 | Pytest, fixtures y mocks | Cumple | `tests/conftest.py` prepara PostgreSQL; nueve módulos cubren autenticación, permisos, catálogo, circulación, historial propio, informe, recomendaciones y RLS. `monkeypatch` aísla una carrera controlada y PostgreSQL real conserva RLS/concurrencia. |
 | Cobertura mínima de 80 % | Cumple | Ejecución local final: 62 pasaron, 0 fallaron, 0 omitidas y 91,13 %. El workflow usa `--cov-fail-under=80`. |
-| GitHub Actions con Pytest y Bandit en cada push | Cumple con observación | `.github/workflows/ci.yml` define ambos jobs. Las corridas anteriores verificadas terminaron con éxito, pero GitHub no registra una corrida para `e9d8d663…`; falta comprobar Pytest y Bandit remotamente sobre el commit que agrega `/me/prestamos`. |
+| GitHub Actions con Pytest y Bandit en cada push | Cumple | `.github/workflows/ci.yml` define ambos jobs. La corrida 47331640190 corresponde exactamente a `22a9e5bf…` y terminó en `success`, al igual que sus jobs Pytest con PostgreSQL 17 y Bandit. |
 | `AGENT.md` e instrucciones operativas | Cumple | `AGENT.md` documenta el agente solicitado y remite a `AGENTS.md`, que define contexto, arquitectura, seguridad y verificación. |
 | Al menos dos skills locales | Cumple | `.agents/skills/revisar-modelo-biblioteca/SKILL.md` y `.agents/skills/verificar-pruebas-biblioteca/SKILL.md`; uso explicado en `docs/flujo_ia.md`. |
 | Bitácora de IA con tres prompts refinados | Cumple | Los Casos 1–3 de `docs/bitacora_prompts.md` separan prompt original, problema, refinamiento, cambio, evidencia y verificación posterior. |
 | README de instalación y ejecución | Cumple | `README.md` incluye configuración, cadena SQL, suite local, CI, despliegue y enlaces de documentación. |
 | Plan de despliegue y hotfix | Cumple como plan | `docs/plan_despliegue.md` cubre entorno, secretos, migraciones, smoke tests, hotfix, rollback de aplicación y recuperación de base. No se eligió alojamiento ni se ejecutó un despliegue. |
-| Repositorio público | Cumple | La API pública de GitHub informa `private: false`; `main` contiene el commit `e9d8d6634e7403197ef7d3fcac9301b048debbd4` con la ruta y sus pruebas. |
-| Informe final y conclusión | Cumple localmente | Este documento reúne desarrollo, decisiones, IA, resultados, limitaciones, repositorio y commit publicados. Esta actualización documental queda local hasta su revisión. |
+| Repositorio público | Cumple | La API pública de GitHub informa `private: false`; `main` conserva el commit histórico `e9d8d663…`, que introdujo `GET /me/prestamos`, y el commit validado `22a9e5bf…`. |
+| Informe final y conclusión | Cumple | Este documento reúne desarrollo, decisiones, IA, resultados, limitaciones, repositorio y evidencia local y remota verificada. |
 
 ## Desarrollo realizado
 
@@ -179,10 +186,13 @@ confirmar con el docente.
   cobertura sobre `src/tp_final`;
 - concurrencia, RLS y reutilización de conexiones probadas con PostgreSQL real;
 - Ruff y `git diff --check` sin errores en sus respectivas etapas;
-- commit funcional publicado:
+- commit histórico que introdujo `GET /me/prestamos`:
   [`e9d8d663…`](https://github.com/marianof2000/tp-fund-prog-ia/commit/e9d8d6634e7403197ef7d3fcac9301b048debbd4);
-- no hay una corrida de GitHub Actions registrada para ese SHA; Pytest y Bandit
-  remotos del mismo commit permanecen sin comprobar.
+- commit validado en GitHub Actions:
+  [`22a9e5bf…`](https://github.com/marianof2000/tp-fund-prog-ia/commit/22a9e5bf57f149480cdfe3f9b7f7f2bd6fb74803);
+- [corrida 47331640190](https://github.com/marianof2000/tp-fund-prog-ia/actions/runs/47331640190)
+  correspondiente exactamente a `22a9e5bf…`: Pytest con PostgreSQL 17 y
+  Bandit terminaron en `success`.
 
 ## Planes documentados frente a acciones ejecutadas
 
@@ -193,25 +203,19 @@ confirmar con el docente.
 | Recomendaciones | Plan, migración RLS y flujo Swagger | Implementación y pruebas HTTP locales; falta el recorrido manual final en Supabase. |
 | Conexión local a Supabase | DBeaver, Session pooler y TLS | Verificaciones manuales registradas. |
 | Conexión desde Colab | Código y secretos documentados | Ejecución confirmada sobre `2c22e399…`: `POST /login` y `GET /catalogo` devolvieron `200` contra Supabase con `fastapi_app`. |
-| CI | Workflow reproducible | Hay corridas exitosas para commits anteriores; falta una corrida de Pytest y Bandit asociada a `e9d8d663…`. |
+| CI | Workflow reproducible | La corrida 47331640190 del commit `22a9e5bf…` terminó en `success`; sus jobs Pytest con PostgreSQL 17 y Bandit también finalizaron en `success`. |
 | Despliegue y hotfix | Plan completo, smoke tests y recuperación | No se eligió alojamiento ni se desplegó FastAPI. |
 
 ## Limitaciones y pendientes
 
-1. **CI del commit funcional.** GitHub no registra una corrida para
-   `e9d8d6634e7403197ef7d3fcac9301b048debbd4`. Se debe ejecutar o reactivar el
-   workflow y verificar que los jobs Pytest y Bandit terminen correctamente;
-   recién entonces podrá agregarse el enlace directo de esa corrida.
-2. **Publicar la actualización documental.** Este informe y los ajustes del
-   README/bitácora quedan locales por pedido; deben revisarse antes de un push.
-3. **Recomendaciones remotas.** Completar y registrar el recorrido Swagger con
+1. **Recomendaciones remotas.** Completar y registrar el recorrido Swagger con
    el socio 4 contra Supabase.
-4. **Despliegue.** Elegir alojamiento y completar salud, logs, límites de
+2. **Despliegue.** Elegir alojamiento y completar salud, logs, límites de
    conexión, RTO/RPO y capacidades de rollback. El apartado solicitado es un
    plan, no evidencia de un despliegue real.
-5. **Mantenimiento de CI.** Actualizar las acciones que generaron advertencias
+3. **Mantenimiento de CI.** Actualizar las acciones que generaron advertencias
    de Node.js 20 cuando exista una versión recomendada y volver a verificar.
-6. **Mantenibilidad.** Separar las rutas de `api.py` en routers por dominio es
+4. **Mantenibilidad.** Separar las rutas de `api.py` en routers por dominio es
    una mejora futura; las capas de negocio y persistencia ya están separadas.
 
 ## Conclusión
@@ -233,6 +237,6 @@ concretos de ese ciclo de corrección y validación.
 
 La entrega queda funcionalmente lista y supera el umbral de cobertura con
 evidencia local reproducible. Colab y el historial propio también están
-documentados. El pendiente verificable es obtener una corrida de Actions para
-el SHA funcional publicado; el despliegue real continúa presentado como plan,
-con la elección de alojamiento todavía abierta.
+documentados. GitHub Actions validó el commit `22a9e5bf…` con Pytest sobre
+PostgreSQL 17 y Bandit; el despliegue real continúa presentado como plan, con
+la elección de alojamiento todavía abierta.
