@@ -1,7 +1,16 @@
 # Fundamentos de Programación Asistida por IA
 
-Aplicación de biblioteca en FastAPI y PostgreSQL. La Etapa 8 implementa
-registro, login con JWT, catálogo privado y vinculación cuenta–socio.
+Aplicación de biblioteca en FastAPI y PostgreSQL para el TP final de la
+Diplomatura UNAJ. Incluye autenticación JWT, catálogo e inventario, circulación,
+informe de actividad y recomendaciones por autores favoritos.
+
+- **Repositorio público:**
+  [github.com/marianof2000/tp-fund-prog-ia](https://github.com/marianof2000/tp-fund-prog-ia)
+- **Informe y matriz final:**
+  [docs/informe_final.md](docs/informe_final.md)
+- **Arquitectura:** [docs/arquitectura.md](docs/arquitectura.md)
+- **Reglas de negocio:** [docs/reglas_negocio.md](docs/reglas_negocio.md)
+- **Bitácora de IA:** [docs/bitacora_prompts.md](docs/bitacora_prompts.md)
 
 ## Configuración local
 
@@ -15,8 +24,9 @@ registro, login con JWT, catálogo privado y vinculación cuenta–socio.
 5. Iniciá la aplicación con `uv run tp-final` y abrí
    `http://127.0.0.1:8000/login`.
 
-La migración crea el rol sin contraseña y no modifica Supabase por sí sola.
-Su aplicación en el proyecto remoto queda como una operación posterior.
+Las migraciones no incluyen contraseñas ni modifican Supabase por sí solas.
+Su aplicación remota requiere una conexión administrativa y una verificación
+posterior autenticada como `fastapi_app`.
 
 ## Pruebas PostgreSQL
 

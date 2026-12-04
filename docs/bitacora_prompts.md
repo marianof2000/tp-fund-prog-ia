@@ -10,6 +10,7 @@ Registrá los intercambios que mejoren las respuestas de la IA mediante un refin
 - **Cambio obtenido.** Precisó qué habilita una ficha de socio vinculada, qué datos necesita un catálogo vacío, qué entrega ofrece la interfaz y cómo se comportan las recomendaciones cuando no hay coincidencias. Además, incorporó un escenario completo desde la carga del ejemplar hasta la devolución.
 - **Evidencia.** Estas precisiones quedaron plasmadas en RB-01 a RB-04, RB-10 y RB-18 a RB-20, además de sus casos de aceptación.
 - **Validación humana.** El usuario indicó avanzar a la Etapa 3 después de recibir las precisiones.
+- **Verificación posterior.** La revisión final comprobó que `docs/reglas_negocio.md` conserva RB-01 a RB-20 y que autenticación, permisos, catálogo y recomendaciones enlazan sus pruebas con esas reglas. La consulta del historial declarada en RB-02 quedó identificada como brecha de alcance porque aún no tiene endpoint.
 
 ## Caso 2 · Refinamiento del plan de autenticación
 
@@ -19,6 +20,7 @@ Registrá los intercambios que mejoren las respuestas de la IA mediante un refin
 - **Cambio obtenido.** Se fijaron los contratos de rutas, el token Bearer solo en memoria y la carga de `GET /catalogo` dentro de `login.html`. El plan incorporó una actualización condicional respaldada por la unicidad de `users.id_socio`, dos escenarios concurrentes, el inventario y reproducción del RLS y la verificación con un rol PostgreSQL sin privilegios de evasión. Argon2id, el intervalo de 15 a 128 caracteres y HS256 con vigencia de 30 minutos quedaron como propuestas explícitas.
 - **Evidencia.** `docs/plan_autenticacion.md`, secciones «Registro público», «Inicio de sesión y emisión del JWT», «Cuenta de socio», «Flujo de login.html», «Reproducción y prueba de RLS en Supabase» y «Plan de pruebas»; reglas RB-01 a RB-04.
 - **Validación humana.** El usuario definió las rutas y solicitó incorporar esas decisiones como propuestas para esta versión; su aprobación definitiva se realizará antes de implementar.
+- **Verificación posterior.** `tests/test_auth_api.py` y `tests/test_permissions_and_links.py` comprobaron Argon2id, límites de contraseña, JSON en `/login`, JWT HS256 de 30 minutos, Bearer en Swagger, token inválido/vencido, permisos y las dos carreras de vinculación. Esos casos formaron parte de las 60 pruebas aprobadas por CI.
 
 ## Caso 3 · Refinamiento del plan de gestión del catálogo
 
@@ -28,6 +30,7 @@ Registrá los intercambios que mejoren las respuestas de la IA mediante un refin
 - **Cambio obtenido.** El plan cerró las ocho decisiones, incorporó diagnóstico previo de ISBN inválidos y colisiones sobre filas activas e inactivas, rollback de altas/ediciones con autorías parciales, procedimiento de corrección de inventario, matriz RLS por columna y una prueba real de bloqueos con la futura migración 004. La carrera completa entre baja y préstamo se conservó para circulación.
 - **Evidencia.** `docs/plan_gestion_catalogo.md`, secciones «Contratos propuestos», «Diagnóstico previo de ISBN existentes», «Transacciones e integridad», «Permisos y RLS», «Plan de pruebas» y «Decisiones cerradas en la revisión»; reglas RB-03 y RB-05 a RB-15.
 - **Validación humana.** El usuario fijó explícitamente las ocho decisiones y mantuvo la implementación, las migraciones y Supabase fuera de este paso documental.
+- **Verificación posterior.** `test_admin_catalog_api.py`, `test_inventory_api.py` y `test_circulation_api.py` comprobaron ISBN equivalente, autorías, rollback, códigos duplicados durante la baja, restauraciones, disponibilidad y concurrencia con PostgreSQL real. La suite final y GitHub Actions aprobaron esos escenarios.
 
 ## Registro técnico · Etapa 9.3, permisos de catálogo
 
@@ -180,3 +183,11 @@ Registrá los intercambios que mejoren las respuestas de la IA mediante un refin
 - **Plan.** `docs/plan_despliegue.md` define una promoción por SHA inmutable, secretos externos, conexión TLS con `fastapi_app`, migraciones administrativas en orden 001/003/004/006/007, inventario previo, comprobación posterior de grants/RLS y pruebas de login, catálogo y recomendaciones.
 - **Hotfix y recuperación.** El flujo parte del commit desplegado, reproduce el fallo, agrega una prueba, exige CI verde, identifica el nuevo SHA, redespliega y vuelve a verificar. El rollback de FastAPI reutiliza el artefacto sano anterior sólo si conserva compatibilidad; una migración incompatible requiere corrección hacia adelante, script inverso ensayado o restauración validada de Supabase.
 - **Decisiones pendientes.** Aún se debe elegir el alojamiento de FastAPI y confirmar sus capacidades de releases, tráfico gradual, secretos, logs y health checks, además de RPO, RTO, retención de backups y PITR disponibles en el plan de Supabase. La etapa no ejecutó despliegues ni cambios remotos.
+
+## Registro de cierre · Etapa 15, cotejo e informe final
+
+- **Pedido.** Comparar el repositorio con la consigna punto por punto, verificar los tres prompts refinados, preparar el informe final y comprobar la visibilidad pública sin confundir planes con acciones ejecutadas.
+- **Resultado.** `docs/informe_final.md` incorpora la matriz de cumplimiento, desarrollo, decisiones técnicas, uso de IA, resultados, limitaciones, enlace público y conclusión. `README.md` enlaza el repositorio, el informe, la arquitectura, las reglas y la bitácora.
+- **Visibilidad verificada.** El 03/12/2026 la página del repositorio respondió HTTP 200 sin autenticación y la API pública de GitHub informó `private: false`, `visibility: public`, rama predeterminada `main`. La ejecución CI `47160834313` sobre el SHA completo `d387de1100f1cee61c005c0dbec791aae793653d` figuró `completed/success`.
+- **Trazabilidad de IA.** Los Casos 1–3 ya mostraban prompt, refinamiento, cambio y evidencia; se añadió a cada uno la verificación posterior concreta mediante reglas, archivos de pruebas y CI.
+- **Pendientes detectados.** La consulta pública confirmó después que `main` ya incluye el commit `2c22e39` de Etapa 14; falta publicar este cierre de Etapa 15, ejecutar y registrar Colab, confirmar o implementar el historial del socio declarado por RB-02 y completar la prueba manual de recomendaciones en Supabase. El alojamiento de FastAPI continúa como decisión pendiente del plan, no como despliegue ejecutado.

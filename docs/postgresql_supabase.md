@@ -20,7 +20,7 @@ El esquema nuevo se preparó a partir del SQL de referencia de MySQL y de los ca
 | Baja lógica | `BOOLEAN` y `TIMESTAMPTZ` para `is_active` y `deleted_at`. Los `CHECK` exigen que los dos valores sean coherentes. |
 | Préstamo pendiente | El índice único parcial sobre `id_ejemplar` abarca las filas con `fecha_devolucion IS NULL`. La devolución libera el ejemplar para un nuevo préstamo y conserva el historial. |
 | Disponibilidad y baja | La validación de ejemplar operativo, libro activo y préstamos pendientes se coordinará en los servicios de aplicación. La verificación incluida cubre los efectos del esquema y una secuencia de préstamos en una sola sesión. |
-| Favoritos | Su tabla se incorporará como migración de la funcionalidad de recomendaciones. |
+| Favoritos | `007_recomendaciones_role_rls.sql` crea la relación socio–autor y aísla cada cuenta mediante RLS y un contexto local a la transacción. |
 
 [Índices parciales en PostgreSQL](https://www.postgresql.org/docs/17/indexes-partial.html)
 

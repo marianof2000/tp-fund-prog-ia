@@ -28,5 +28,10 @@ Consigna: TP de Fundamentos de Programación Asistida por IA, entrega 10/12/2026
 - Si RAG requiere una implementación explícita dentro de la aplicación o la recuperación de documentación Markdown por el agente durante el desarrollo.
 - El alcance de la interfaz web más allá del login.
 
-## Estado
-Plan propuesto; todavía no se revisó la base anterior en este proyecto ni se implementaron etapas. La selección de tecnologías y los ajustes concretos quedan sujetos al relevamiento.
+## Estado final
+
+Las etapas 1 a 14 fueron desarrolladas y su cotejo se encuentra en
+`docs/informe_final.md`. La aplicación, las migraciones, las pruebas y CI están
+implementados; el despliegue se entrega como plan. Permanecen los pendientes
+explícitos del informe: publicación del cierre local, evidencia de Colab,
+confirmación del historial del socio y prueba manual remota de recomendaciones.
